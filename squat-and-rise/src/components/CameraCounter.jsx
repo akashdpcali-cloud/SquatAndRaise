@@ -2,13 +2,53 @@ import { useEffect, useRef, useState } from "react";
 import "./CameraCounter.css";
 
 const MIN_KEYPOINT_SCORE = 0.3;
+const MIN_SQUAT_KEYPOINT_SCORE = 0.4;
 
-function CameraCounter() {
+function getKneeAngles(pose) {
+  const keypoints = new Map(pose.keypoints.map((keypoint) => [keypoint.name, keypoint]));
+  const sides = ["left", "right"];
+  const angles = [];
+
+  for (const side of sides) {
+    const hip = keypoints.get(`${side}_hip`);
+    const knee = keypoints.get(`${side}_knee`);
+    const ankle = keypoints.get(`${side}_ankle`);
+
+    if (
+      !hip ||
+      !knee ||
+      !ankle ||
+      (hip.score ?? 0) < MIN_SQUAT_KEYPOINT_SCORE ||
+      (knee.score ?? 0) < MIN_SQUAT_KEYPOINT_SCORE ||
+      (ankle.score ?? 0) < MIN_SQUAT_KEYPOINT_SCORE
+    ) {
+      continue;
+    }
+
+    const upperLeg = { x: hip.x - knee.x, y: hip.y - knee.y };
+    const lowerLeg = { x: ankle.x - knee.x, y: ankle.y - knee.y };
+    const upperLength = Math.hypot(upperLeg.x, upperLeg.y);
+    const lowerLength = Math.hypot(lowerLeg.x, lowerLeg.y);
+
+    if (upperLength === 0 || lowerLength === 0) continue;
+
+    const cosine =
+      (upperLeg.x * lowerLeg.x + upperLeg.y * lowerLeg.y) /
+      (upperLength * lowerLength);
+    angles.push((Math.acos(Math.max(-1, Math.min(1, cosine))) * 180) / Math.PI);
+  }
+
+  return angles;
+}
+
+function CameraCounter({ onComplete }) {
   const videoRef = useRef(null);
   const skeletonCanvasRef = useRef(null);
   const [cameraError, setCameraError] = useState("");
   const [poseError, setPoseError] = useState("");
+  const [formMessage, setFormMessage] = useState("");
   const [videoSize, setVideoSize] = useState(null);
+  const [repsRemaining, setRepsRemaining] = useState(5);
 
   useEffect(() => {
     let isActive = true;
@@ -17,7 +57,13 @@ function CameraCounter() {
     let poseDetection;
     let adjacentPairs = [];
     let animationFrame;
+    let completionTimer;
+    let formMessageTimer;
     let poseErrorLogged = false;
+    let squatPhase = "waiting-for-standing";
+    let bentFrames = 0;
+    let upFrames = 0;
+    let repsLeft = 5;
     const videoElement = videoRef.current;
     const canvas = videoElement?.parentElement;
     const skeletonCanvas = skeletonCanvasRef.current;
@@ -71,7 +117,11 @@ function CameraCounter() {
 
       try {
         const poses = await detector.estimatePoses(videoElement);
-        if (isActive) drawPose(poses[0]);
+        if (isActive) {
+          const pose = poses[0];
+          drawPose(pose);
+          updateSquatCount(pose);
+        }
       } catch (error) {
         if (isActive && !poseErrorLogged) {
           poseErrorLogged = true;
@@ -81,6 +131,73 @@ function CameraCounter() {
       }
 
       if (isActive) animationFrame = requestAnimationFrame(detectPose);
+    };
+
+    const updateSquatCount = (pose) => {
+      if (!pose || repsLeft === 0) return;
+
+      const kneeAngles = getKneeAngles(pose);
+      if (kneeAngles.length === 0) {
+        bentFrames = 0;
+        upFrames = 0;
+        return;
+      }
+
+      const isStanding = kneeAngles.every((angle) => angle >= 160);
+      const isDeepSquat = kneeAngles.every((angle) => angle <= 90);
+      const isBending = kneeAngles.some((angle) => angle < 150);
+
+      if (isStanding) {
+        upFrames += 1;
+        bentFrames = 0;
+
+        if (squatPhase === "waiting-for-standing" && upFrames >= 3) {
+          squatPhase = "standing";
+        } else if (
+          (squatPhase === "partial" || squatPhase === "deep") &&
+          upFrames >= 3
+        ) {
+          if (squatPhase === "deep") {
+            repsLeft -= 1;
+            setRepsRemaining(repsLeft);
+
+            if (repsLeft === 0) {
+              completionTimer = window.setTimeout(() => {
+                if (isActive) onComplete?.();
+              }, 600);
+            }
+          } else {
+            setFormMessage("Not a full range of motion squat.");
+            window.clearTimeout(formMessageTimer);
+            formMessageTimer = window.setTimeout(() => {
+              if (isActive) setFormMessage("");
+            }, 2200);
+          }
+
+          squatPhase = "standing";
+        }
+        return;
+      }
+
+      upFrames = 0;
+
+      if (isDeepSquat) {
+        bentFrames += 1;
+        if (bentFrames >= 3 && squatPhase !== "waiting-for-standing") {
+          squatPhase = "deep";
+        }
+        return;
+      }
+
+      if (isBending) {
+        bentFrames += 1;
+        if (bentFrames >= 3 && squatPhase === "standing") {
+          squatPhase = "partial";
+        }
+        return;
+      }
+
+      bentFrames = 0;
     };
 
     const fitVideoToCanvas = () => {
@@ -203,15 +320,17 @@ function CameraCounter() {
       window.removeEventListener("resize", fitVideoToCanvas);
       resizeObserver?.disconnect();
       cancelAnimationFrame(animationFrame);
+      window.clearTimeout(completionTimer);
+      window.clearTimeout(formMessageTimer);
       detector?.dispose();
       cameraStream?.getTracks().forEach((track) => track.stop());
     };
-  }, []);
+  }, [onComplete]);
 
   return (
     <div className="camera-count">
       <div className="camera-count-reverse-count-progress-bar"></div>
-      <div className="camera-count-reps-display">15</div>
+      <div className="camera-count-reps-display">{repsRemaining}</div>
       <div className="camera-count-display-canvas">
         <video
           ref={videoRef}
@@ -236,6 +355,11 @@ function CameraCounter() {
         {poseError && (
           <div className="camera-count-error" role="status">
             {poseError}
+          </div>
+        )}
+        {formMessage && (
+          <div className="camera-count-form-message" role="status">
+            {formMessage}
           </div>
         )}
       </div>

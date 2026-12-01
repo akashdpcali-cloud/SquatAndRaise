@@ -63,3 +63,20 @@
   text-align: center;
   text-shadow: 0 1px 4px #000000;
 }
+
+.camera-count-form-message {
+  position: absolute;
+  z-index: 3;
+  top: max(88px, calc(env(safe-area-inset-top) + 64px));
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 10px 14px;
+  transform: translateX(-50%);
+  border-radius: 8px;
+  background: rgb(0 0 0 / 75%);
+  color: #ff4545;
+  font-size: clamp(15px, 4vw, 20px);
+  font-weight: 700;
+  text-align: center;
+}

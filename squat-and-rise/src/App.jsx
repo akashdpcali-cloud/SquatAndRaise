@@ -4,7 +4,7 @@
 
 // export default App;
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Preferences } from "@capacitor/preferences";
 import Header from "./components/Header";
 import AlarmList from "./components/AlarmList";
@@ -17,8 +17,13 @@ function App() {
   const [storageAvailable, setStorageAvailable] = useState(false);
 
   const [currentPage, setCurrentPage] = useState("home");
+  const [showCamera, setShowCamera] = useState(true);
 
   const [editingAlarm, setEditingAlarm] = useState(null);
+
+  const handleCameraComplete = useCallback(() => {
+    setShowCamera(false);
+  }, []);
 
   // Open create alarm page
   const handleCreate = () => {
@@ -116,9 +121,13 @@ function App() {
   // Keep edits from racing the initial read and overwriting saved alarms.
   if (!storageReady) return null;
 
+  if (showCamera) {
+    return <CameraCounter onComplete={handleCameraComplete} />;
+  }
+
   return (
     <div className="app">
-      {/* {currentPage === "home" ? (
+      {currentPage === "home" ? (
         <>
           <Header onAdd={handleCreate} />
 
@@ -140,8 +149,7 @@ function App() {
           onSave={handleSave}
           onDelete={handleDelete}
         />
-      )} */}
-      <CameraCounter />;
+      )}
     </div>
   );
 }
