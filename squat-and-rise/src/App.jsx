@@ -96,7 +96,7 @@ function App() {
         !hasAlarmPermissions
           ? "Allow notifications and scheduled alarms in device settings so alarms can ring on time."
           : backgroundSetup?.isXiaomi
-            ? "Redmi setup: enable Background autostart for Squat & Rise and set Battery saver to No restrictions."
+            ? "Redmi setup: enable Background autostart for Squat & Rise, allow lock-screen alerts, and set Battery saver to No restrictions."
             : "",
       );
     } catch (error) {
@@ -142,7 +142,7 @@ function App() {
           !hasAlarmPermissions
             ? "Allow notifications and scheduled alarms in device settings so alarms can ring on time."
             : backgroundSetup?.isXiaomi
-              ? "Redmi setup: enable Background autostart for Squat & Rise and set Battery saver to No restrictions."
+              ? "Redmi setup: enable Background autostart for Squat & Rise, allow lock-screen alerts, and set Battery saver to No restrictions."
               : "",
         );
       } catch (error) {
@@ -267,7 +267,7 @@ function App() {
         if (Capacitor.getPlatform() === "android") {
           return NativeAlarm.requestAlarmBackgroundAccess().then((backgroundSetup) => {
             if (backgroundSetup.isXiaomi) {
-              setAlarmNotice("Redmi setup: enable Background autostart for Squat & Rise and set Battery saver to No restrictions.");
+              setAlarmNotice("Redmi setup: enable Background autostart for Squat & Rise, allow lock-screen alerts, and set Battery saver to No restrictions.");
             } else if (!hasAlarmPermissions) {
               setAlarmNotice("Allow notifications and scheduled alarms in device settings so alarms can ring on time.");
             }

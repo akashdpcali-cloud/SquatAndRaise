@@ -66,11 +66,29 @@ public class NativeAlarmPlugin extends Plugin {
                 return;
             }
         }
-        resolveBackgroundAccess(call);
+        openXiaomiAutoStartSettings(call);
     }
 
     @ActivityCallback
     private void batteryOptimizationResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        openXiaomiAutoStartSettings(call);
+    }
+
+    private void openXiaomiAutoStartSettings(PluginCall call) {
+        if ("Xiaomi".equalsIgnoreCase(Build.MANUFACTURER)) {
+            Intent settings = new Intent("miui.intent.action.OP_AUTO_START")
+                .addCategory(Intent.CATEGORY_DEFAULT);
+            if (settings.resolveActivity(getContext().getPackageManager()) != null) {
+                startActivityForResult(call, settings, "xiaomiAutoStartResult");
+                return;
+            }
+        }
+        resolveBackgroundAccess(call);
+    }
+
+    @ActivityCallback
+    private void xiaomiAutoStartResult(PluginCall call, ActivityResult result) {
         if (call == null) return;
         resolveBackgroundAccess(call);
     }
