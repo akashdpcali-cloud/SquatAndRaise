@@ -1,56 +1,111 @@
-// function App() {
-//   return <CameraCounter />;
-// }
-
-// export default App;
-
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { App as CapacitorApp } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
+import { LocalNotifications } from "@capacitor/local-notifications";
 import { Preferences } from "@capacitor/preferences";
+import "./App.css";
 import Header from "./components/Header";
 import AlarmList from "./components/AlarmList";
+import AlarmRinging from "./components/AlarmRinging";
 import CreateAlarm from "./components/CreateAlarm";
 import CameraCounter from "./components/CameraCounter";
+import {
+  getAlarmTimeForDate,
+  requestAlarmPermissions,
+  scheduleNativeAlarms,
+} from "./alarmNotifications";
 
 function App() {
   const [alarms, setAlarms] = useState([]);
   const [storageReady, setStorageReady] = useState(false);
   const [storageAvailable, setStorageAvailable] = useState(false);
-
   const [currentPage, setCurrentPage] = useState("home");
-  const [showCamera, setShowCamera] = useState(true);
-
   const [editingAlarm, setEditingAlarm] = useState(null);
+  const [activeAlarm, setActiveAlarm] = useState(null);
+  const [workoutAlarm, setWorkoutAlarm] = useState(null);
+  const [alarmNotice, setAlarmNotice] = useState("");
 
-  const handleCameraComplete = useCallback(() => {
-    setShowCamera(false);
+  const alarmsRef = useRef(alarms);
+  const activeAlarmRef = useRef(activeAlarm);
+  const storageReadyRef = useRef(storageReady);
+  const scheduledIdsRef = useRef([]);
+  const triggeredWebAlarmsRef = useRef(new Set());
+  const alarmAudioRef = useRef(null);
+  const startupPermissionCheckRef = useRef(false);
+  alarmsRef.current = alarms;
+  activeAlarmRef.current = activeAlarm;
+  storageReadyRef.current = storageReady;
+
+  const startRinging = useCallback((alarm) => {
+    if (activeAlarmRef.current) return;
+    activeAlarmRef.current = alarm;
+    setActiveAlarm(alarm);
   }, []);
 
-  // Open create alarm page
+  const handleNotification = useCallback((notification) => {
+    const extra = notification.extra ?? {};
+    const alarm = alarmsRef.current.find(
+      (item) => String(item.id) === String(extra.alarmId),
+    );
+    if (notification.id) {
+      LocalNotifications.removeDeliveredNotifications({
+        notifications: [{ id: notification.id }],
+      }).catch((error) => console.warn("Could not clear the ringing notification:", error));
+    }
+    if (!alarm && storageReadyRef.current) return;
+    if (alarm && !alarm.isOn) return;
+
+    startRinging(
+      alarm ?? {
+        id: extra.alarmId,
+        title: notification.title ?? "Squat & Rise",
+        time: extra.alarmTime ?? "",
+        reps: Number(extra.reps) || 5,
+        isOn: true,
+      },
+    );
+  }, [startRinging]);
+
+  const handleNotificationAction = useCallback((action) => {
+    handleNotification(action.notification);
+  }, [handleNotification]);
+
   const handleCreate = () => {
     setEditingAlarm(null);
     setCurrentPage("create");
   };
 
-  // Open existing alarm for editing
   const handleEdit = (alarm) => {
     setEditingAlarm(alarm);
     setCurrentPage("create");
   };
 
-  // Save new alarm or update existing alarm
-  const handleSave = (alarmData) => {
+  const handleSave = async (alarmData) => {
+    startupPermissionCheckRef.current = true;
+    try {
+      const hasAlarmPermissions = await requestAlarmPermissions();
+      setAlarmNotice(
+        hasAlarmPermissions
+          ? ""
+          : "Allow notifications and scheduled alarms in device settings so alarms can ring on time.",
+      );
+    } catch (error) {
+      console.error("Could not request alarm permissions:", error);
+      setAlarmNotice("Allow notifications in Android settings to receive alarms.");
+    }
+
     if (editingAlarm) {
-      setAlarms((prev) =>
-        prev.map((alarm) => (alarm.id === editingAlarm.id ? alarmData : alarm)),
+      setAlarms((previous) =>
+        previous.map((alarm) =>
+          alarm.id === editingAlarm.id
+            ? { ...alarmData, id: editingAlarm.id }
+            : alarm,
+        ),
       );
     } else {
-      setAlarms((prev) => [
-        ...prev,
-        {
-          ...alarmData,
-          id: Date.now(),
-          isOn: true,
-        },
+      setAlarms((previous) => [
+        ...previous,
+        { ...alarmData, id: Date.now(), isOn: true },
       ]);
     }
 
@@ -58,22 +113,50 @@ function App() {
     setEditingAlarm(null);
   };
 
-  // Delete alarm
   const handleDelete = (id) => {
-    setAlarms((prev) => prev.filter((alarm) => alarm.id !== id));
-
+    setAlarms((previous) => previous.filter((alarm) => alarm.id !== id));
     setCurrentPage("home");
     setEditingAlarm(null);
   };
 
-  // Toggle alarm
-  const handleToggle = (id) => {
-    setAlarms((prev) =>
-      prev.map((alarm) =>
+  const handleToggle = async (id) => {
+    const alarm = alarmsRef.current.find((item) => item.id === id);
+    if (alarm && !alarm.isOn) {
+      startupPermissionCheckRef.current = true;
+      try {
+        const hasAlarmPermissions = await requestAlarmPermissions();
+        setAlarmNotice(
+          hasAlarmPermissions
+            ? ""
+            : "Allow notifications and scheduled alarms in device settings so alarms can ring on time.",
+        );
+      } catch (error) {
+        console.error("Could not request alarm permissions:", error);
+        setAlarmNotice("Allow notifications in device settings to receive alarms.");
+      }
+    }
+
+    setAlarms((previous) =>
+      previous.map((alarm) =>
         alarm.id === id ? { ...alarm, isOn: !alarm.isOn } : alarm,
       ),
     );
   };
+
+  const handleStartWorkout = useCallback(() => {
+    const alarm = activeAlarmRef.current;
+    alarmAudioRef.current?.pause();
+    if (alarmAudioRef.current) alarmAudioRef.current.currentTime = 0;
+    activeAlarmRef.current = null;
+    setActiveAlarm(null);
+    setWorkoutAlarm(alarm);
+    setCurrentPage("camera");
+  }, []);
+
+  const handleCameraComplete = useCallback(() => {
+    setWorkoutAlarm(null);
+    setCurrentPage("home");
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -81,7 +164,6 @@ function App() {
     const loadAlarms = async () => {
       try {
         const { value } = await Preferences.get({ key: "alarms" });
-
         if (value !== null && isMounted) {
           const savedAlarms = JSON.parse(value);
           if (Array.isArray(savedAlarms)) setAlarms(savedAlarms);
@@ -95,7 +177,6 @@ function App() {
     };
 
     loadAlarms();
-
     return () => {
       isMounted = false;
     };
@@ -104,53 +185,203 @@ function App() {
   useEffect(() => {
     if (!storageReady || !storageAvailable) return;
 
-    const saveAlarms = async () => {
+    Preferences.set({ key: "alarms", value: JSON.stringify(alarms) }).catch(
+      (error) => console.error("Failed to save alarms:", error),
+    );
+  }, [alarms, storageReady, storageAvailable]);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    let isActive = true;
+
+    const syncSchedules = async () => {
       try {
-        await Preferences.set({
-          key: "alarms",
-          value: JSON.stringify(alarms),
-        });
+        const ids = await scheduleNativeAlarms(alarms, scheduledIdsRef.current);
+        if (isActive) scheduledIdsRef.current = ids;
       } catch (error) {
-        console.error("Failed to save alarms:", error);
+        console.error("Failed to schedule alarms:", error);
+        if (isActive) setAlarmNotice("Alarms could not be scheduled on this device.");
       }
     };
 
-    saveAlarms();
-  }, [alarms, storageReady, storageAvailable]);
+    if (Capacitor.isNativePlatform()) syncSchedules();
 
-  // Keep edits from racing the initial read and overwriting saved alarms.
+    return () => {
+      isActive = false;
+    };
+  }, [alarms, storageReady]);
+
+  useEffect(() => {
+    if (
+      !storageReady ||
+      !Capacitor.isNativePlatform() ||
+      startupPermissionCheckRef.current ||
+      !alarms.some((alarm) => alarm.isOn)
+    ) {
+      return;
+    }
+
+    startupPermissionCheckRef.current = true;
+    requestAlarmPermissions()
+      .then((hasAlarmPermissions) => {
+        if (!hasAlarmPermissions) {
+          setAlarmNotice(
+            "Allow notifications and scheduled alarms in device settings so alarms can ring on time.",
+          );
+        }
+      })
+      .catch((error) => {
+        console.error("Could not check alarm permissions:", error);
+        setAlarmNotice("Allow notifications in device settings to receive alarms.");
+      });
+  }, [alarms, storageReady]);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return undefined;
+    let receivedHandle;
+    let actionHandle;
+    let appStateHandle;
+    let isActive = true;
+
+    LocalNotifications.addListener("localNotificationReceived", handleNotification)
+      .then((handle) => {
+        if (isActive) receivedHandle = handle;
+        else handle.remove();
+      })
+      .catch((error) => console.error("Alarm listener could not start:", error));
+
+    LocalNotifications.addListener(
+      "localNotificationActionPerformed",
+      handleNotificationAction,
+    )
+      .then((handle) => {
+        if (isActive) actionHandle = handle;
+        else handle.remove();
+      })
+      .catch((error) => console.error("Alarm action listener could not start:", error));
+
+    CapacitorApp.addListener("appStateChange", ({ isActive: isForeground }) => {
+      if (!isForeground || !storageReadyRef.current) return;
+      scheduleNativeAlarms(alarmsRef.current, scheduledIdsRef.current)
+        .then((ids) => {
+          scheduledIdsRef.current = ids;
+        })
+        .catch((error) => console.error("Could not refresh alarms:", error));
+    }).then((handle) => {
+      if (isActive) appStateHandle = handle;
+      else handle.remove();
+    });
+
+    return () => {
+      isActive = false;
+      receivedHandle?.remove();
+      actionHandle?.remove();
+      appStateHandle?.remove();
+    };
+  }, [handleNotification, handleNotificationAction]);
+
+  useEffect(() => {
+    if (!storageReady || !Capacitor.isNativePlatform()) return;
+
+    LocalNotifications.getDeliveredNotifications()
+      .then(({ notifications }) => {
+        const pendingAlarm = notifications.find(
+          (notification) => notification.extra?.alarmId,
+        );
+        if (pendingAlarm) handleNotification(pendingAlarm);
+      })
+      .catch((error) => console.warn("Could not check delivered alarms:", error));
+  }, [handleNotification, storageReady]);
+
+  useEffect(() => {
+    if (!storageReady || Capacitor.isNativePlatform()) return undefined;
+
+    const checkDueAlarms = () => {
+      const now = new Date();
+      const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+
+      for (const alarm of alarmsRef.current) {
+        if (!alarm.isOn || !alarm.frequency?.[now.getDay()]) continue;
+        const dueTime = getAlarmTimeForDate(alarm, now);
+        if (!dueTime || dueTime.getHours() !== now.getHours() || dueTime.getMinutes() !== now.getMinutes()) continue;
+
+        const alarmKey = `${alarm.id}:${todayKey}`;
+        if (triggeredWebAlarmsRef.current.has(alarmKey)) continue;
+        triggeredWebAlarmsRef.current.add(alarmKey);
+        startRinging(alarm);
+        break;
+      }
+    };
+
+    checkDueAlarms();
+    const timer = window.setInterval(checkDueAlarms, 1000);
+    return () => window.clearInterval(timer);
+  }, [startRinging, storageReady]);
+
+  useEffect(() => {
+    const audio = alarmAudioRef.current;
+    if (!audio) return undefined;
+
+    if (activeAlarm) {
+      audio.currentTime = 0;
+      audio.play().catch((error) => {
+        console.warn("Alarm sound could not autoplay:", error);
+      });
+    } else {
+      audio.pause();
+      audio.currentTime = 0;
+    }
+
+    return () => audio.pause();
+  }, [activeAlarm]);
+
   if (!storageReady) return null;
 
-  if (showCamera) {
-    return <CameraCounter onComplete={handleCameraComplete} />;
-  }
-
   return (
-    <div className="app">
-      {currentPage === "home" ? (
-        <>
-          <Header onAdd={handleCreate} />
-
-          <main>
-            <AlarmList
-              alarms={alarms}
-              onEdit={handleEdit}
-              onToggle={handleToggle}
-            />
-          </main>
-        </>
-      ) : (
-        <CreateAlarm
-          alarm={editingAlarm}
-          onClose={() => {
-            setCurrentPage("home");
-            setEditingAlarm(null);
-          }}
-          onSave={handleSave}
-          onDelete={handleDelete}
+    <>
+      {currentPage === "camera" ? (
+        <CameraCounter
+          key={workoutAlarm?.id ?? "manual"}
+          targetReps={Number(workoutAlarm?.reps) || 5}
+          onComplete={handleCameraComplete}
         />
+      ) : (
+        <div className="app">
+          {currentPage === "home" ? (
+            <>
+              <Header onAdd={handleCreate} />
+              {alarmNotice && (
+                <div className="app-alarm-notice" role="status">
+                  {alarmNotice}
+                </div>
+              )}
+              <main>
+                <AlarmList
+                  alarms={alarms}
+                  onEdit={handleEdit}
+                  onToggle={handleToggle}
+                />
+              </main>
+            </>
+          ) : (
+            <CreateAlarm
+              alarm={editingAlarm}
+              onClose={() => {
+                setCurrentPage("home");
+                setEditingAlarm(null);
+              }}
+              onSave={handleSave}
+              onDelete={handleDelete}
+            />
+          )}
+        </div>
       )}
-    </div>
+
+      <audio ref={alarmAudioRef} src="/sunlight.mp3" loop preload="auto" />
+      {activeAlarm && (
+        <AlarmRinging alarm={activeAlarm} onStart={handleStartWorkout} />
+      )}
+    </>
   );
 }
 

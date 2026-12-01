@@ -1,0 +1,11 @@
+
+.app-alarm-notice {
+  margin: 16px 24px 0;
+  padding: 12px 14px;
+  border: 1px solid #705d27;
+  border-radius: 10px;
+  background: #251f10;
+  color: #ffd66b;
+  font-size: 14px;
+  line-height: 1.4;
+}

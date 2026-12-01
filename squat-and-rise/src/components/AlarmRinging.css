@@ -1,0 +1,139 @@
+.alarm-ringing {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+  background: rgb(0 0 0 / 94%);
+  color: #fff;
+}
+
+.alarm-ringing-card {
+  width: min(100%, 420px);
+  text-align: center;
+}
+
+.alarm-ringing-eyebrow {
+  margin-bottom: 14px;
+  color: #1e90ff;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.alarm-ringing-card h1 {
+  overflow-wrap: anywhere;
+  font-size: clamp(28px, 8vw, 42px);
+}
+
+.alarm-ringing-time {
+  margin-top: 10px;
+  color: #aaa;
+  font-size: 20px;
+}
+
+.alarm-ringing-target {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin: 42px 0 64px;
+  color: #bbb;
+  font-size: 16px;
+}
+
+.alarm-ringing-target strong {
+  color: #1e90ff;
+  font-size: 56px;
+  line-height: 1;
+}
+
+.alarm-ringing-slide-label {
+  margin-bottom: 14px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.alarm-ringing-slide-track {
+  position: relative;
+  height: 64px;
+  overflow: hidden;
+  border: 1px solid #1e90ff;
+  border-radius: 32px;
+  background: #101820;
+}
+
+.alarm-ringing-slide-track > span {
+  position: absolute;
+  z-index: 3;
+  top: 3px;
+  left: 15px;
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #1e90ff;
+  font-size: 38px;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.alarm-ringing-slide-track input {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.alarm-ringing-slide-track input::-webkit-slider-runnable-track {
+  height: 64px;
+  background: transparent;
+}
+
+.alarm-ringing-slide-track input::-webkit-slider-thumb {
+  width: 56px;
+  height: 56px;
+  margin-top: 4px;
+  appearance: none;
+  border: 0;
+  border-radius: 50%;
+  background: #1e90ff;
+}
+
+.alarm-ringing-slide-track input::-moz-range-track {
+  height: 64px;
+  background: transparent;
+}
+
+.alarm-ringing-slide-track input::-moz-range-thumb {
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: 50%;
+  background: #1e90ff;
+}
+
+.alarm-ringing-slide-text {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #dceeff;
+  font-size: 15px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.alarm-ringing-slide-track:focus-within {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+}

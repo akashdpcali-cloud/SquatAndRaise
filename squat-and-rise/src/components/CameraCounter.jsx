@@ -64,14 +64,14 @@ function getHipKneeDepth(pose) {
   return depths;
 }
 
-function CameraCounter({ onComplete }) {
+function CameraCounter({ onComplete, targetReps = 5 }) {
   const videoRef = useRef(null);
   const skeletonCanvasRef = useRef(null);
   const [cameraError, setCameraError] = useState("");
   const [poseError, setPoseError] = useState("");
   const [formMessage, setFormMessage] = useState("");
   const [videoSize, setVideoSize] = useState(null);
-  const [repsRemaining, setRepsRemaining] = useState(5);
+  const [repsRemaining, setRepsRemaining] = useState(targetReps);
 
   useEffect(() => {
     let isActive = true;
@@ -86,7 +86,7 @@ function CameraCounter({ onComplete }) {
     let squatPhase = "waiting-for-standing";
     let bentFrames = 0;
     let upFrames = 0;
-    let repsLeft = 5;
+    let repsLeft = targetReps;
     const videoElement = videoRef.current;
     const canvas = videoElement?.parentElement;
     const skeletonCanvas = skeletonCanvasRef.current;
@@ -349,7 +349,7 @@ function CameraCounter({ onComplete }) {
       detector?.dispose();
       cameraStream?.getTracks().forEach((track) => track.stop());
     };
-  }, [onComplete]);
+  }, [onComplete, targetReps]);
 
   return (
     <div className="camera-count">
