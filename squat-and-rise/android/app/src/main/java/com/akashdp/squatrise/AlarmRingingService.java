@@ -19,6 +19,9 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 
 import androidx.core.app.NotificationCompat;
 
@@ -61,6 +64,7 @@ public class AlarmRingingService extends Service {
     private PowerManager.WakeLock wakeLock;
     private AudioManager audioManager;
     private AudioFocusRequest audioFocusRequest;
+    private Vibrator vibrator;
     private String activeAlarmId;
 
     @Override public void onCreate() {
@@ -220,6 +224,7 @@ public class AlarmRingingService extends Service {
 
     private void startAlarmPlayback() {
         releasePlayback();
+        startAlarmVibration();
         PowerManager power = getSystemService(PowerManager.class);
         if (power != null) {
             wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SquatRise:AlarmAudio");
@@ -240,6 +245,22 @@ public class AlarmRingingService extends Service {
         } catch (Exception error) { error.printStackTrace(); releasePlayback(); }
     }
 
+    private void startAlarmVibration() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            VibratorManager manager = getSystemService(VibratorManager.class);
+            vibrator = manager == null ? null : manager.getDefaultVibrator();
+        } else {
+            vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+        }
+        if (vibrator == null || !vibrator.hasVibrator()) return;
+        long[] pattern = {0, 250, 750};
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0));
+        } else {
+            vibrator.vibrate(pattern, 0);
+        }
+    }
+
     private void requestAlarmAudioFocus(AudioAttributes attributes) {
         audioManager = getSystemService(AudioManager.class);
         if (audioManager == null) return;
@@ -251,6 +272,10 @@ public class AlarmRingingService extends Service {
     }
 
     private void releasePlayback() {
+        if (vibrator != null) {
+            vibrator.cancel();
+            vibrator = null;
+        }
         if (mediaPlayer != null) {
             try { if (mediaPlayer.isPlaying()) mediaPlayer.stop(); } catch (IllegalStateException ignored) {}
             mediaPlayer.release(); mediaPlayer = null;
