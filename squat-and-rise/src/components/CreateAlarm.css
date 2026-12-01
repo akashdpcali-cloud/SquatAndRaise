@@ -1,0 +1,273 @@
+.squat-rise-create-alarm {
+  width: 100%;
+  min-height: 100vh;
+  background-color: #000000;
+  color: #ffffff;
+  padding: 20px 24px 40px;
+}
+
+/* Header */
+
+.squat-rise-create-alarm-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 45px;
+}
+
+.squat-rise-create-alarm-header-title {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.squat-rise-create-alarm-close,
+.squat-rise-create-alarm-create {
+  width: 42px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.squat-rise-create-alarm-close {
+  background-color: #1a1a1a;
+  color: #ffffff;
+}
+
+.squat-rise-create-alarm-create {
+  background-color: #1e90ff;
+  color: #ffffff;
+}
+
+.squat-rise-create-alarm-close svg,
+.squat-rise-create-alarm-create svg {
+  width: 21px;
+  height: 21px;
+}
+
+/* Time Selector */
+
+.squat-rise-create-alarm-time-canvas {
+  width: 100%;
+  max-width: 360px;
+  height: 160px;
+  margin: 0 auto 45px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  position: relative;
+}
+
+.squat-rise-create-alarm-time-canvas::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 44px;
+  transform: translateY(-50%);
+  background-color: #171717;
+  border-radius: 10px;
+  pointer-events: none;
+}
+
+.squat-rise-time-wheel {
+  width: 65px;
+  height: 132px;
+  overflow: hidden;
+  position: relative;
+  z-index: 1;
+}
+
+.squat-rise-time-wheel-scroll {
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  padding: 44px 0;
+}
+
+.squat-rise-time-wheel-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.squat-rise-time-wheel-item {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  scroll-snap-align: center;
+  color: #666666;
+  font-size: 20px;
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.2s ease;
+}
+
+.squat-rise-time-wheel-item.selected {
+  color: #ffffff;
+  font-size: 25px;
+  font-weight: 700;
+}
+
+.squat-rise-time-separator {
+  font-size: 27px;
+  font-weight: 700;
+  color: #ffffff;
+  position: relative;
+  z-index: 1;
+}
+
+.squat-rise-time-wheel:last-child {
+  width: 65px;
+}
+
+/* Frequency Section */
+
+.squat-rise-create-alarm-frequency-section {
+  margin-bottom: 35px;
+}
+
+.squat-rise-create-alarm-frequency-name {
+  font-size: 17px;
+  font-weight: 600;
+  margin-bottom: 18px;
+}
+
+.squat-rise-create-alarm-toggle-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+}
+
+.squat-rise-create-alarm-day-toggle {
+  width: 39px;
+  height: 39px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid #383838;
+  background-color: #171717;
+  color: #999999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.squat-rise-create-alarm-day-toggle.active {
+  background-color: #1e90ff;
+  color: #ffffff;
+  border-color: #1e90ff;
+}
+
+/* Input Fields */
+
+.squat-rise-create-alarm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 25px;
+}
+
+.squat-rise-create-alarm-field label {
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.squat-rise-create-alarm-title-input,
+.squat-rise-create-alarm-squat-input {
+  width: 100%;
+  height: 52px;
+  padding: 0 16px;
+  background-color: #171717;
+  border: 1px solid #303030;
+  border-radius: 10px;
+  color: #ffffff;
+  font-size: 15px;
+  outline: none;
+}
+
+.squat-rise-create-alarm-title-input:focus,
+.squat-rise-create-alarm-squat-input:focus {
+  border-color: #1e90ff;
+}
+
+.squat-rise-create-alarm-title-input::placeholder {
+  color: #666666;
+}
+
+.squat-rise-create-alarm-squat-input {
+  color-scheme: dark;
+}
+
+/* Error */
+
+.squat-rise-create-alarm-error {
+  color: #ff5555;
+  font-size: 13px;
+  margin-top: -10px;
+  margin-bottom: 20px;
+}
+
+/* Delete Button */
+
+.squat-rise-create-alarm-delete-button {
+  width: 100%;
+  height: 52px;
+  margin-top: 25px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background-color: #261313;
+  border: 1px solid #572020;
+  border-radius: 10px;
+  color: #ff4545;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.squat-rise-create-alarm-delete-button:hover {
+  background-color: #3a1717;
+}
+
+/* Desktop */
+
+@media (min-width: 768px) {
+  .squat-rise-create-alarm {
+    max-width: 550px;
+    min-height: 100vh;
+    margin: 0 auto;
+    padding: 35px 40px;
+  }
+
+  .squat-rise-create-alarm-header {
+    margin-bottom: 55px;
+  }
+
+  .squat-rise-create-alarm-time-canvas {
+    margin-bottom: 55px;
+  }
+
+  .squat-rise-create-alarm-toggle-section {
+    gap: 10px;
+  }
+
+  .squat-rise-create-alarm-day-toggle {
+    width: 43px;
+    height: 43px;
+  }
+}

@@ -1,26 +1,5 @@
-import { useState } from "react";
 import "./AlarmList.css";
 
-const alarmCardData = [
-  {
-    id: 1,
-    title: "Workout",
-    time: "HH:MM",
-    reps: 15,
-    frequency: [true, true, true, true, true, true, true],
-    isOn: true,
-  },
-  {
-    id: 2,
-    title: "Home work",
-    time: "HH:MM",
-    reps: 20,
-    frequency: [false, true, true, true, false, false, false],
-    isOn: true,
-  },
-];
-
-// Sunday is index 0, Saturday is index 6
 const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function getFrequencyText(frequency) {
@@ -48,21 +27,24 @@ function getFrequencyText(frequency) {
 
   return `${count} days`;
 }
-function AlarmList() {
-  const [alarms, setAlarms] = useState(alarmCardData);
 
-  const toggleAlarm = (id) => {
-    setAlarms((prevAlarms) =>
-      prevAlarms.map((alarm) =>
-        alarm.id === id ? { ...alarm, isOn: !alarm.isOn } : alarm,
-      ),
-    );
-  };
-
+function AlarmList({ alarms, onEdit, onToggle }) {
   return (
     <div className="squat-rise-alarm-list">
       {alarms.map((alarm) => (
-        <div className="squat-rise-alarm-card" key={alarm.id}>
+        <div
+          className={`squat-rise-alarm-card ${!alarm.isOn ? "disabled" : ""}`}
+          key={alarm.id}
+          onClick={() => onEdit(alarm)}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onEdit(alarm);
+            }
+          }}
+        >
           <div className="squat-rise-alarm-card-left-part">
             <div className="squat-rise-alarm-card-title">{alarm.title}</div>
 
@@ -76,7 +58,10 @@ function AlarmList() {
           <div className="squat-rise-alarm-card-right-part">
             <button
               className={`squat-rise-alarm-card-toggle ${alarm.isOn ? "active" : ""}`}
-              onClick={() => toggleAlarm(alarm.id)}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggle(alarm.id);
+              }}
               aria-label={`Turn ${alarm.title} alarm ${alarm.isOn ? "off" : "on"}`}
               aria-pressed={alarm.isOn}
             >
