@@ -3,6 +3,7 @@ import { App as CapacitorApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { Preferences } from "@capacitor/preferences";
+import NativeAlarm from "./nativeAlarm";
 import "./App.css";
 import Header from "./components/Header";
 import AlarmList from "./components/AlarmList";
@@ -88,6 +89,9 @@ function App() {
     startupPermissionCheckRef.current = true;
     try {
       const hasAlarmPermissions = await requestAlarmPermissions();
+      if (Capacitor.getPlatform() === "android") {
+        await NativeAlarm.requestFullScreenIntentAccess();
+      }
       setAlarmNotice(
         hasAlarmPermissions
           ? ""
@@ -149,6 +153,11 @@ function App() {
 
   const handleStartWorkout = useCallback(() => {
     const alarm = activeAlarmRef.current;
+    if (Capacitor.getPlatform() === "android" && alarm) {
+      NativeAlarm.stopRinging({ alarmId: String(alarm.id) }).catch((error) =>
+        console.error("Could not stop the native alarm:", error),
+      );
+    }
     alarmAudioRef.current?.pause();
     if (alarmAudioRef.current) alarmAudioRef.current.currentTime = 0;
     if (activeNotificationIdRef.current !== null) {
@@ -206,8 +215,22 @@ function App() {
 
     const syncSchedules = async () => {
       try {
-        const ids = await scheduleNativeAlarms(alarms, scheduledIdsRef.current);
-        if (isActive) scheduledIdsRef.current = ids;
+        if (Capacitor.getPlatform() === "android") {
+          const { notifications } = await LocalNotifications.getPending();
+          const oldAlarmNotifications = notifications.filter((item) => item.extra?.alarmId);
+          if (oldAlarmNotifications.length) {
+            await LocalNotifications.cancel({
+              notifications: oldAlarmNotifications.map(({ id }) => ({ id })),
+            });
+          }
+          const { exactAlarmAllowed } = await NativeAlarm.replaceAlarms({ alarms });
+          if (!exactAlarmAllowed && isActive && alarms.some((alarm) => alarm.isOn)) {
+            setAlarmNotice("Allow exact alarms in Android settings so alarms ring at the scheduled time.");
+          }
+        } else {
+          const ids = await scheduleNativeAlarms(alarms, scheduledIdsRef.current);
+          if (isActive) scheduledIdsRef.current = ids;
+        }
       } catch (error) {
         console.error("Failed to schedule alarms:", error);
         if (isActive) setAlarmNotice("Alarms could not be scheduled on this device.");
@@ -291,7 +314,31 @@ function App() {
   }, [handleNotification, handleNotificationAction]);
 
   useEffect(() => {
-    if (!storageReady || !Capacitor.isNativePlatform()) return;
+    if (!storageReady || Capacitor.getPlatform() !== "android") return undefined;
+    let isActive = true;
+    const syncRingingAlarm = async () => {
+      try {
+        const { alarm } = await NativeAlarm.getRingingAlarm();
+        if (!isActive || !alarm) return;
+        const savedAlarm = alarmsRef.current.find(
+          (item) => String(item.id) === String(alarm.id),
+        );
+        if (savedAlarm && !savedAlarm.isOn) return;
+        startRinging(savedAlarm ?? alarm);
+      } catch (error) {
+        console.error("Could not check the ringing alarm:", error);
+      }
+    };
+    syncRingingAlarm();
+    const timer = window.setInterval(syncRingingAlarm, 1000);
+    return () => {
+      isActive = false;
+      window.clearInterval(timer);
+    };
+  }, [startRinging, storageReady]);
+
+  useEffect(() => {
+    if (!storageReady || !Capacitor.isNativePlatform() || Capacitor.getPlatform() === "android") return;
 
     LocalNotifications.getDeliveredNotifications()
       .then(({ notifications }) => {
