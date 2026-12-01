@@ -166,8 +166,8 @@ function App() {
   const handleStartWorkout = useCallback(() => {
     const alarm = activeAlarmRef.current;
     if (Capacitor.getPlatform() === "android" && alarm) {
-      NativeAlarm.stopRinging({ alarmId: String(alarm.id) }).catch((error) =>
-        console.error("Could not stop the native alarm:", error),
+      NativeAlarm.beginWorkout({ alarm }).catch((error) =>
+        console.error("Could not start native workout monitoring:", error),
       );
     }
     alarmAudioRef.current?.pause();
@@ -195,13 +195,19 @@ function App() {
     activeNotificationIdRef.current = null;
     setActiveAlarm(alarm);
     if (Capacitor.getPlatform() === "android") {
-      NativeAlarm.startRinging({ alarm }).catch((error) =>
+      NativeAlarm.ringForWorkout().catch((error) =>
         console.error("Could not restart the native alarm:", error),
       );
     }
   }, []);
 
   const handleCameraComplete = useCallback(() => {
+    const alarm = workoutAlarmRef.current;
+    if (Capacitor.getPlatform() === "android" && alarm) {
+      NativeAlarm.finishWorkout({ alarmId: String(alarm.id) }).catch((error) =>
+        console.error("Could not finish native workout monitoring:", error),
+      );
+    }
     workoutAlarmRef.current = null;
     currentPageRef.current = "home";
     setWorkoutAlarm(null);
@@ -334,6 +340,11 @@ function App() {
       .catch((error) => console.error("Alarm action listener could not start:", error));
 
     CapacitorApp.addListener("appStateChange", ({ isActive: isForeground }) => {
+      if (Capacitor.getPlatform() === "android" && workoutAlarmRef.current) {
+        NativeAlarm.setWorkoutAppForeground({ isForeground }).catch((error) =>
+          console.error("Could not update native workout state:", error),
+        );
+      }
       if (!isForeground) {
         const alarm = workoutAlarmRef.current;
         if (
@@ -344,9 +355,6 @@ function App() {
         ) {
           activeAlarmRef.current = alarm;
           setActiveAlarm(alarm);
-          NativeAlarm.startRinging({ alarm }).catch((error) =>
-            console.error("Could not ring while the workout is in the background:", error),
-          );
         }
         return;
       }
@@ -373,6 +381,16 @@ function App() {
       appStateHandle?.remove();
     };
   }, [handleNotification, handleNotificationAction]);
+
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== "android" || currentPage !== "camera" || !workoutAlarm || activeAlarm) return undefined;
+    const heartbeat = window.setInterval(() => {
+      NativeAlarm.workoutHeartbeat().catch((error) =>
+        console.error("Could not update native workout heartbeat:", error),
+      );
+    }, 2000);
+    return () => window.clearInterval(heartbeat);
+  }, [activeAlarm, currentPage, workoutAlarm]);
 
   useEffect(() => {
     if (!storageReady || Capacitor.getPlatform() !== "android") return undefined;

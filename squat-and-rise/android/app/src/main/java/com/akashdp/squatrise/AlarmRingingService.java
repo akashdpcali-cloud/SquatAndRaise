@@ -15,7 +15,9 @@ import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.PowerManager;
 
 import androidx.core.app.NotificationCompat;
@@ -26,10 +28,34 @@ import org.json.JSONObject;
 public class AlarmRingingService extends Service {
     static final String ACTION_START = "com.akashdp.squatrise.ACTION_START_RINGING";
     static final String ACTION_STOP = "com.akashdp.squatrise.ACTION_STOP_RINGING";
+    static final String ACTION_BEGIN_WORKOUT = "com.akashdp.squatrise.ACTION_BEGIN_WORKOUT";
+    static final String ACTION_RING_WORKOUT = "com.akashdp.squatrise.ACTION_RING_WORKOUT";
+    static final String ACTION_SET_FOREGROUND = "com.akashdp.squatrise.ACTION_SET_FOREGROUND";
+    static final String ACTION_COMPLETE_WORKOUT = "com.akashdp.squatrise.ACTION_COMPLETE_WORKOUT";
     static final String CHANNEL_ID = "squat-rise-ringing-service-v1";
     private static final String PREFS = "squatRiseNativeAlarms";
     private static final String KEY_ACTIVE_ALARM = "activeAlarm";
+    private static final String KEY_WORKOUT_ACTIVE = "workoutActive";
+    private static final String KEY_IS_RINGING = "isRinging";
+    private static final String KEY_APP_FOREGROUND = "appForeground";
+    private static final String KEY_LAST_HEARTBEAT = "lastWorkoutHeartbeat";
+    private static final long HEARTBEAT_TIMEOUT_MS = 8000;
     private static final int NOTIFICATION_ID = 746201;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable watchdog = new Runnable() {
+        @Override public void run() {
+            SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+            if (!prefs.getBoolean(KEY_WORKOUT_ACTIVE, false)) return;
+            long heartbeat = prefs.getLong(KEY_LAST_HEARTBEAT, 0L);
+            boolean appForeground = prefs.getBoolean(KEY_APP_FOREGROUND, false);
+            if (!prefs.getBoolean(KEY_IS_RINGING, false) &&
+                (!appForeground || heartbeat == 0L || System.currentTimeMillis() - heartbeat > HEARTBEAT_TIMEOUT_MS)) {
+                setRinging(true);
+            }
+            handler.postDelayed(this, 2000);
+        }
+    };
 
     private MediaPlayer mediaPlayer;
     private PowerManager.WakeLock wakeLock;
@@ -37,123 +63,172 @@ public class AlarmRingingService extends Service {
     private AudioFocusRequest audioFocusRequest;
     private String activeAlarmId;
 
-    @Override
-    public void onCreate() {
+    @Override public void onCreate() {
         super.onCreate();
         createSilentChannel();
     }
 
-    @Override
-    public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
-            stopRinging(intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_ID));
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        String action = intent == null ? null : intent.getAction();
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (intent == null && prefs.getBoolean(KEY_WORKOUT_ACTIVE, false)) {
+            prefs.edit().putBoolean(KEY_IS_RINGING, true).putBoolean(KEY_APP_FOREGROUND, false).apply();
+            ensureForeground();
+            startAlarmPlayback();
+            scheduleWatchdog();
+            return START_STICKY;
+        }
+        if (ACTION_COMPLETE_WORKOUT.equals(action) || ACTION_STOP.equals(action)) {
+            String requestedId = intent == null ? null : intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_ID);
+            finishAlarm(requestedId);
             return START_NOT_STICKY;
         }
+        if (ACTION_BEGIN_WORKOUT.equals(action)) {
+            String json = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_JSON);
+            if (json != null) prefs.edit().putString(KEY_ACTIVE_ALARM, json).apply();
+            prefs.edit().putBoolean(KEY_WORKOUT_ACTIVE, true)
+                .putBoolean(KEY_IS_RINGING, false)
+                .putBoolean(KEY_APP_FOREGROUND, true)
+                .putLong(KEY_LAST_HEARTBEAT, System.currentTimeMillis()).apply();
+            releasePlayback();
+            ensureForeground();
+            scheduleWatchdog();
+            return START_STICKY;
+        }
+        if (ACTION_RING_WORKOUT.equals(action)) {
+            setRinging(true);
+            return START_STICKY;
+        }
+        if (ACTION_SET_FOREGROUND.equals(action)) {
+            boolean foreground = intent.getBooleanExtra("isForeground", false);
+            prefs.edit().putBoolean(KEY_APP_FOREGROUND, foreground).apply();
+            if (!foreground && prefs.getBoolean(KEY_WORKOUT_ACTIVE, false)) setRinging(true);
+            else if (prefs.getBoolean(KEY_WORKOUT_ACTIVE, false)) {
+                ensureForeground();
+                if (foreground && !prefs.getBoolean(KEY_IS_RINGING, false)) {
+                    prefs.edit().putLong(KEY_LAST_HEARTBEAT, System.currentTimeMillis()).apply();
+                } else if (prefs.getBoolean(KEY_IS_RINGING, false) && mediaPlayer == null) {
+                    startAlarmPlayback();
+                }
+            }
+            return START_STICKY;
+        }
 
-        String alarmJson = intent == null
-            ? getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_ACTIVE_ALARM, null)
+        String alarmJson = intent == null ? prefs.getString(KEY_ACTIVE_ALARM, null)
             : intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_JSON);
         if (alarmJson == null) {
             stopSelf();
             return START_NOT_STICKY;
         }
-
         try {
             JSONObject alarm = new JSONObject(alarmJson);
             activeAlarmId = String.valueOf(alarm.opt("id"));
-            getSharedPreferences(PREFS, MODE_PRIVATE)
-                .edit()
-                .putString(KEY_ACTIVE_ALARM, alarm.toString())
-                .apply();
-
-            Notification notification = buildNotification(alarm);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-                );
-            } else {
-                startForeground(NOTIFICATION_ID, notification);
-            }
+            prefs.edit().putString(KEY_ACTIVE_ALARM, alarm.toString())
+                .putBoolean(KEY_WORKOUT_ACTIVE, false).putBoolean(KEY_IS_RINGING, true).apply();
+            ensureForeground();
             startAlarmPlayback();
         } catch (JSONException error) {
             error.printStackTrace();
             stopSelf();
         }
-
         return START_STICKY;
     }
 
     static JSONObject getActiveAlarm(Context context) {
-        String alarmJson = context.getSharedPreferences(PREFS, MODE_PRIVATE)
-            .getString(KEY_ACTIVE_ALARM, null);
-        if (alarmJson == null) return null;
-        try {
-            return new JSONObject(alarmJson);
-        } catch (JSONException error) {
-            return null;
-        }
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (!prefs.getBoolean(KEY_IS_RINGING, false)) return null;
+        String json = prefs.getString(KEY_ACTIVE_ALARM, null);
+        try { return json == null ? null : new JSONObject(json); }
+        catch (JSONException error) { return null; }
     }
 
-    private Notification buildNotification(JSONObject alarm) {
-        String alarmId = String.valueOf(alarm.opt("id"));
+    static void heartbeat(Context context) {
+        context.getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putLong(KEY_LAST_HEARTBEAT, System.currentTimeMillis()).apply();
+    }
+
+    private JSONObject getAlarm() {
+        String json = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_ACTIVE_ALARM, null);
+        try { return json == null ? null : new JSONObject(json); }
+        catch (JSONException error) { return null; }
+    }
+
+    private void ensureForeground() {
+        JSONObject alarm = getAlarm();
+        if (alarm == null) return;
+        activeAlarmId = String.valueOf(alarm.opt("id"));
+        Notification notification = buildNotification(alarm,
+            getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_IS_RINGING, false));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+        } else startForeground(NOTIFICATION_ID, notification);
+    }
+
+    private Notification buildNotification(JSONObject alarm, boolean ringing) {
+        String id = String.valueOf(alarm.opt("id"));
         Intent openApp = new Intent(this, MainActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId);
-        PendingIntent fullScreenIntent = PendingIntent.getActivity(
-            this,
-            AlarmScheduler.notificationId(alarmId) + 2,
-            openApp,
-            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-        );
-
+            .putExtra(AlarmScheduler.EXTRA_ALARM_ID, id);
+        PendingIntent contentIntent = PendingIntent.getActivity(this, AlarmScheduler.notificationId(id) + 2,
+            openApp, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        String title = alarm.optString("title", "Squat & Rise");
         return new NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle(alarm.optString("title", "Squat & Rise"))
-            .setContentText("Complete " + alarm.optInt("reps", 5) + " reps to dismiss")
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setOngoing(true)
-            .setAutoCancel(false)
-            .setSilent(true)
-            .setContentIntent(fullScreenIntent)
-            .setFullScreenIntent(fullScreenIntent, true)
-            .build();
+            .setContentTitle(ringing ? title : "Workout in progress")
+            .setContentText(ringing ? "Complete " + alarm.optInt("reps", 5) + " reps to dismiss" : "Return to Squat & Rise to continue")
+            .setCategory(NotificationCompat.CATEGORY_ALARM).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setPriority(NotificationCompat.PRIORITY_MAX).setOngoing(true).setAutoCancel(false).setSilent(true)
+            .setContentIntent(contentIntent).setFullScreenIntent(ringing ? contentIntent : null, ringing).build();
     }
 
     private void createSilentChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
-        NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        NotificationManager manager = getSystemService(NotificationManager.class);
         if (manager == null) return;
-
-        NotificationChannel channel = new NotificationChannel(
-            CHANNEL_ID,
-            "Ringing workout alarm",
-            NotificationManager.IMPORTANCE_HIGH
-        );
+        NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Ringing workout alarm", NotificationManager.IMPORTANCE_HIGH);
         channel.setDescription("Persistent alarm while the workout is waiting to start");
         channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         channel.setSound(null, null);
         manager.createNotificationChannel(channel);
     }
 
+    private void scheduleWatchdog() {
+        handler.removeCallbacks(watchdog);
+        handler.postDelayed(watchdog, 2000);
+    }
+
+    private void setRinging(boolean ringing) {
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (!prefs.getBoolean(KEY_WORKOUT_ACTIVE, false)) return;
+        boolean wasRinging = prefs.getBoolean(KEY_IS_RINGING, false);
+        prefs.edit().putBoolean(KEY_IS_RINGING, ringing).apply();
+        ensureForeground();
+        if (ringing && (!wasRinging || mediaPlayer == null)) startAlarmPlayback();
+        else if (!ringing && wasRinging) releasePlayback();
+    }
+
+    private void finishAlarm(String requestedId) {
+        if (requestedId != null && activeAlarmId != null && !requestedId.equals(activeAlarmId)) return;
+        handler.removeCallbacks(watchdog);
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(KEY_ACTIVE_ALARM)
+            .putBoolean(KEY_WORKOUT_ACTIVE, false).putBoolean(KEY_IS_RINGING, false)
+            .putBoolean(KEY_APP_FOREGROUND, false).remove(KEY_LAST_HEARTBEAT).apply();
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        releasePlayback();
+        stopSelf();
+    }
+
     private void startAlarmPlayback() {
         releasePlayback();
-        PowerManager powerManager = (PowerManager) getSystemService(Context.POWER_SERVICE);
-        if (powerManager != null) {
-            wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SquatRise:AlarmAudio");
+        PowerManager power = getSystemService(PowerManager.class);
+        if (power != null) {
+            wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SquatRise:AlarmAudio");
             wakeLock.setReferenceCounted(false);
             wakeLock.acquire();
         }
-
-        AudioAttributes attributes = new AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build();
+        AudioAttributes attributes = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
         requestAlarmAudioFocus(attributes);
-
         try (AssetFileDescriptor sound = getResources().openRawResourceFd(R.raw.sunlight)) {
             mediaPlayer = new MediaPlayer();
             mediaPlayer.setAudioAttributes(attributes);
@@ -162,66 +237,36 @@ public class AlarmRingingService extends Service {
             mediaPlayer.setLooping(true);
             mediaPlayer.setOnPreparedListener(MediaPlayer::start);
             mediaPlayer.prepareAsync();
-        } catch (Exception error) {
-            error.printStackTrace();
-            releasePlayback();
-        }
+        } catch (Exception error) { error.printStackTrace(); releasePlayback(); }
     }
 
     private void requestAlarmAudioFocus(AudioAttributes attributes) {
-        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        audioManager = getSystemService(AudioManager.class);
         if (audioManager == null) return;
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(attributes)
-                .setAcceptsDelayedFocusGain(true)
-                .setOnAudioFocusChangeListener(focusChange -> {})
-                .build();
+            audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attributes)
+                .setAcceptsDelayedFocusGain(true).setOnAudioFocusChangeListener(change -> {}).build();
             audioManager.requestAudioFocus(audioFocusRequest);
-        } else {
-            audioManager.requestAudioFocus(null, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN);
-        }
-    }
-
-    private void stopRinging(String requestedAlarmId) {
-        if (requestedAlarmId != null && activeAlarmId != null && !requestedAlarmId.equals(activeAlarmId)) {
-            return;
-        }
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(KEY_ACTIVE_ALARM).apply();
-        stopForeground(STOP_FOREGROUND_REMOVE);
-        releasePlayback();
-        stopSelf();
+        } else audioManager.requestAudioFocus(null, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN);
     }
 
     private void releasePlayback() {
         if (mediaPlayer != null) {
-            try {
-                if (mediaPlayer.isPlaying()) mediaPlayer.stop();
-            } catch (IllegalStateException ignored) {}
-            mediaPlayer.release();
-            mediaPlayer = null;
+            try { if (mediaPlayer.isPlaying()) mediaPlayer.stop(); } catch (IllegalStateException ignored) {}
+            mediaPlayer.release(); mediaPlayer = null;
         }
         if (audioManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && audioFocusRequest != null) {
-            audioManager.abandonAudioFocusRequest(audioFocusRequest);
-            audioFocusRequest = null;
-        } else if (audioManager != null) {
-            audioManager.abandonAudioFocus(null);
-        }
-        if (wakeLock != null && wakeLock.isHeld()) {
-            wakeLock.release();
-            wakeLock = null;
-        }
+            audioManager.abandonAudioFocusRequest(audioFocusRequest); audioFocusRequest = null;
+        } else if (audioManager != null) audioManager.abandonAudioFocus(null);
+        if (wakeLock != null && wakeLock.isHeld()) { wakeLock.release(); wakeLock = null; }
     }
 
-    @Override
-    public void onDestroy() {
-        releasePlayback();
-        super.onDestroy();
+    @Override public void onTaskRemoved(Intent rootIntent) {
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (prefs.getBoolean(KEY_WORKOUT_ACTIVE, false)) setRinging(true);
+        super.onTaskRemoved(rootIntent);
     }
 
-    @Override
-    public IBinder onBind(Intent intent) {
-        return null;
-    }
+    @Override public void onDestroy() { handler.removeCallbacks(watchdog); releasePlayback(); super.onDestroy(); }
+    @Override public IBinder onBind(Intent intent) { return null; }
 }

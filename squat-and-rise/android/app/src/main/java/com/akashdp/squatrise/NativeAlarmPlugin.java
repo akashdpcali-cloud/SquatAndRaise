@@ -122,6 +122,60 @@ public class NativeAlarmPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void beginWorkout(PluginCall call) {
+        startServiceAction(call, AlarmRingingService.ACTION_BEGIN_WORKOUT, true);
+    }
+
+    @PluginMethod
+    public void ringForWorkout(PluginCall call) {
+        startServiceAction(call, AlarmRingingService.ACTION_RING_WORKOUT, false);
+    }
+
+    @PluginMethod
+    public void setWorkoutAppForeground(PluginCall call) {
+        Intent intent = new Intent(getContext(), AlarmRingingService.class)
+            .setAction(AlarmRingingService.ACTION_SET_FOREGROUND)
+            .putExtra("isForeground", call.getBoolean("isForeground", false));
+        startServiceCompat(intent);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void workoutHeartbeat(PluginCall call) {
+        AlarmRingingService.heartbeat(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void finishWorkout(PluginCall call) {
+        Intent intent = new Intent(getContext(), AlarmRingingService.class)
+            .setAction(AlarmRingingService.ACTION_COMPLETE_WORKOUT);
+        String alarmId = call.getString("alarmId");
+        if (alarmId != null) intent.putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId);
+        startServiceCompat(intent);
+        call.resolve();
+    }
+
+    private void startServiceAction(PluginCall call, String action, boolean includeAlarm) {
+        Intent intent = new Intent(getContext(), AlarmRingingService.class).setAction(action);
+        if (includeAlarm) {
+            JSObject alarm = call.getObject("alarm");
+            if (alarm == null) {
+                call.reject("Alarm details are required");
+                return;
+            }
+            intent.putExtra(AlarmScheduler.EXTRA_ALARM_JSON, alarm.toString());
+        }
+        startServiceCompat(intent);
+        call.resolve();
+    }
+
+    private void startServiceCompat(Intent intent) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getContext().startForegroundService(intent);
+        else getContext().startService(intent);
+    }
+
+    @PluginMethod
     public void startRinging(PluginCall call) {
         JSObject alarm = call.getObject("alarm");
         if (alarm == null) {
@@ -132,11 +186,7 @@ public class NativeAlarmPlugin extends Plugin {
         Intent intent = new Intent(getContext(), AlarmRingingService.class)
             .setAction(AlarmRingingService.ACTION_START)
             .putExtra(AlarmScheduler.EXTRA_ALARM_JSON, alarm.toString());
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            getContext().startForegroundService(intent);
-        } else {
-            getContext().startService(intent);
-        }
+        startServiceCompat(intent);
         call.resolve();
     }
 }
