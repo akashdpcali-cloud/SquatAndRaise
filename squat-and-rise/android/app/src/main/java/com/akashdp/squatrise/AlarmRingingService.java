@@ -47,6 +47,18 @@ public class AlarmRingingService extends Service {
     private static final int NOTIFICATION_ID = 746201;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable vibrationPulse = new Runnable() {
+        @Override public void run() {
+            SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+            if (!prefs.getBoolean(KEY_IS_RINGING, false) || vibrator == null || !vibrator.hasVibrator()) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createOneShot(650, VibrationEffect.DEFAULT_AMPLITUDE));
+            } else {
+                vibrator.vibrate(650);
+            }
+            handler.postDelayed(this, 1000);
+        }
+    };
     private final Runnable watchdog = new Runnable() {
         @Override public void run() {
             SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -257,6 +269,7 @@ public class AlarmRingingService extends Service {
     }
 
     private void startAlarmVibration() {
+        handler.removeCallbacks(vibrationPulse);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             VibratorManager manager = getSystemService(VibratorManager.class);
             vibrator = manager == null ? null : manager.getDefaultVibrator();
@@ -264,12 +277,7 @@ public class AlarmRingingService extends Service {
             vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
         }
         if (vibrator == null || !vibrator.hasVibrator()) return;
-        long[] pattern = {0, 250, 750};
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0));
-        } else {
-            vibrator.vibrate(pattern, 0);
-        }
+        vibrationPulse.run();
     }
 
     private void requestAlarmAudioFocus(AudioAttributes attributes) {
@@ -283,6 +291,7 @@ public class AlarmRingingService extends Service {
     }
 
     private void releasePlayback() {
+        handler.removeCallbacks(vibrationPulse);
         if (vibrator != null) {
             vibrator.cancel();
             vibrator = null;
