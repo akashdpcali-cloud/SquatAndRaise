@@ -1,0 +1,53 @@
+.squat-rise-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 24px;
+  background-color: #000000;
+}
+
+.squat-rise-header-left-part {
+  color: #ffffff;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+
+.squat-rise-header-right-part {
+  width: 42px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #1e90ff;
+  color: #ffffff;
+  border: none;
+  border-radius: 12px;
+  font-size: 18px;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.squat-rise-header-right-part:hover {
+  background-color: #187bdb;
+  transform: scale(1.05);
+}
+
+/* Desktop */
+@media (min-width: 768px) {
+  .squat-rise-header {
+    padding: 24px 40px;
+  }
+
+  .squat-rise-header-left-part {
+    font-size: 28px;
+  }
+
+  .squat-rise-header-right-part {
+    width: 46px;
+    height: 46px;
+  }
+}
