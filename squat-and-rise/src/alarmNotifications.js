@@ -1,7 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 
-export const ALARM_CHANNEL_ID = "squat-rise-alarms-v1";
+export const ALARM_CHANNEL_ID = "squat-rise-alarms-alarm-volume-v2";
 
 export function getAlarmNotificationId(alarmId, weekday) {
   const value = `${alarmId}:${weekday}`;
@@ -88,17 +88,6 @@ export async function scheduleNativeAlarms(alarms, previousIds = []) {
   if (idsToCancel.length) {
     await LocalNotifications.cancel({
       notifications: idsToCancel.map((id) => ({ id })),
-    });
-  }
-
-  if (Capacitor.getPlatform() === "android" && notifications.length) {
-    await LocalNotifications.createChannel({
-      id: ALARM_CHANNEL_ID,
-      name: "Squat & Rise alarms",
-      description: "Scheduled workout alarms",
-      sound: "sunlight.mp3",
-      importance: 5,
-      vibration: true,
     });
   }
 

@@ -31,14 +31,16 @@ function App() {
   const scheduledIdsRef = useRef([]);
   const triggeredWebAlarmsRef = useRef(new Set());
   const alarmAudioRef = useRef(null);
+  const activeNotificationIdRef = useRef(null);
   const startupPermissionCheckRef = useRef(false);
   alarmsRef.current = alarms;
   activeAlarmRef.current = activeAlarm;
   storageReadyRef.current = storageReady;
 
-  const startRinging = useCallback((alarm) => {
+  const startRinging = useCallback((alarm, notificationId = null) => {
     if (activeAlarmRef.current) return;
     activeAlarmRef.current = alarm;
+    activeNotificationIdRef.current = notificationId;
     setActiveAlarm(alarm);
   }, []);
 
@@ -47,13 +49,14 @@ function App() {
     const alarm = alarmsRef.current.find(
       (item) => String(item.id) === String(extra.alarmId),
     );
-    if (notification.id) {
-      LocalNotifications.removeDeliveredNotifications({
-        notifications: [{ id: notification.id }],
-      }).catch((error) => console.warn("Could not clear the ringing notification:", error));
+    if ((!alarm && storageReadyRef.current) || (alarm && !alarm.isOn)) {
+      if (notification.id) {
+        LocalNotifications.removeDeliveredNotifications({
+          notifications: [{ id: notification.id }],
+        }).catch((error) => console.warn("Could not clear the notification:", error));
+      }
+      return;
     }
-    if (!alarm && storageReadyRef.current) return;
-    if (alarm && !alarm.isOn) return;
 
     startRinging(
       alarm ?? {
@@ -63,6 +66,7 @@ function App() {
         reps: Number(extra.reps) || 5,
         isOn: true,
       },
+      notification.id ?? null,
     );
   }, [startRinging]);
 
@@ -147,6 +151,12 @@ function App() {
     const alarm = activeAlarmRef.current;
     alarmAudioRef.current?.pause();
     if (alarmAudioRef.current) alarmAudioRef.current.currentTime = 0;
+    if (activeNotificationIdRef.current !== null) {
+      LocalNotifications.removeDeliveredNotifications({
+        notifications: [{ id: activeNotificationIdRef.current }],
+      }).catch((error) => console.warn("Could not stop the alarm notification:", error));
+    }
+    activeNotificationIdRef.current = null;
     activeAlarmRef.current = null;
     setActiveAlarm(null);
     setWorkoutAlarm(alarm);
@@ -322,7 +332,7 @@ function App() {
     const audio = alarmAudioRef.current;
     if (!audio) return undefined;
 
-    if (activeAlarm) {
+    if (activeAlarm && !Capacitor.isNativePlatform()) {
       audio.currentTime = 0;
       audio.play().catch((error) => {
         console.warn("Alarm sound could not autoplay:", error);
