@@ -54,8 +54,12 @@ public class NativeAlarmPlugin extends Plugin {
     public void getRingingAlarm(PluginCall call) {
         JSONObject alarm = AlarmRingingService.getActiveAlarm(getContext());
         JSObject result = new JSObject();
-        result.put("alarm", alarm == null ? null : new JSObject(alarm.toString()));
-        call.resolve(result);
+        try {
+            result.put("alarm", alarm == null ? null : new JSObject(alarm.toString()));
+            call.resolve(result);
+        } catch (org.json.JSONException error) {
+            call.reject("Could not read the ringing alarm", error);
+        }
     }
 
     @PluginMethod
