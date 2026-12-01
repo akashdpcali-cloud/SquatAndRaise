@@ -35,7 +35,8 @@ public class AlarmRingingService extends Service {
     static final String ACTION_RING_WORKOUT = "com.akashdp.squatrise.ACTION_RING_WORKOUT";
     static final String ACTION_SET_FOREGROUND = "com.akashdp.squatrise.ACTION_SET_FOREGROUND";
     static final String ACTION_COMPLETE_WORKOUT = "com.akashdp.squatrise.ACTION_COMPLETE_WORKOUT";
-    static final String CHANNEL_ID = "squat-rise-ringing-service-v1";
+    static final String CHANNEL_ID = "squat-rise-workout-monitor-v2";
+    private static final String RING_CHANNEL_ID = "squat-rise-ringing-alarm-v2";
     private static final String PREFS = "squatRiseNativeAlarms";
     private static final String KEY_ACTIVE_ALARM = "activeAlarm";
     private static final String KEY_WORKOUT_ACTIVE = "workoutActive";
@@ -161,8 +162,8 @@ public class AlarmRingingService extends Service {
         JSONObject alarm = getAlarm();
         if (alarm == null) return;
         activeAlarmId = String.valueOf(alarm.opt("id"));
-        Notification notification = buildNotification(alarm,
-            getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_IS_RINGING, false));
+        boolean ringing = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_IS_RINGING, false);
+        Notification notification = buildNotification(alarm, ringing);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         } else startForeground(NOTIFICATION_ID, notification);
@@ -176,12 +177,13 @@ public class AlarmRingingService extends Service {
         PendingIntent contentIntent = PendingIntent.getActivity(this, AlarmScheduler.notificationId(id) + 2,
             openApp, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         String title = alarm.optString("title", "Squat & Rise");
-        return new NotificationCompat.Builder(this, CHANNEL_ID)
+        return new NotificationCompat.Builder(this, ringing ? RING_CHANNEL_ID : CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle(ringing ? title : "Workout in progress")
             .setContentText(ringing ? "Complete " + alarm.optInt("reps", 5) + " reps to dismiss" : "Return to Squat & Rise to continue")
             .setCategory(NotificationCompat.CATEGORY_ALARM).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setPriority(NotificationCompat.PRIORITY_MAX).setOngoing(true).setAutoCancel(false).setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_MAX).setOngoing(true).setAutoCancel(false).setSilent(!ringing)
+            .setVibrate(ringing ? new long[]{0, 250, 750} : new long[]{0})
             .setContentIntent(contentIntent).setFullScreenIntent(ringing ? contentIntent : null, ringing).build();
     }
 
@@ -189,11 +191,20 @@ public class AlarmRingingService extends Service {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (manager == null) return;
-        NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Ringing workout alarm", NotificationManager.IMPORTANCE_HIGH);
-        channel.setDescription("Persistent alarm while the workout is waiting to start");
-        channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-        channel.setSound(null, null);
-        manager.createNotificationChannel(channel);
+        NotificationChannel monitorChannel = new NotificationChannel(CHANNEL_ID, "Workout alarm monitoring", NotificationManager.IMPORTANCE_LOW);
+        monitorChannel.setDescription("Quiet notification while a workout is in progress");
+        monitorChannel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        monitorChannel.setSound(null, null);
+        monitorChannel.enableVibration(false);
+        manager.createNotificationChannel(monitorChannel);
+
+        NotificationChannel ringingChannel = new NotificationChannel(RING_CHANNEL_ID, "Squat & Rise alarm", NotificationManager.IMPORTANCE_HIGH);
+        ringingChannel.setDescription("Alarm alert with repeating vibration");
+        ringingChannel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        ringingChannel.setSound(null, null);
+        ringingChannel.enableVibration(true);
+        ringingChannel.setVibrationPattern(new long[]{0, 250, 750});
+        manager.createNotificationChannel(ringingChannel);
     }
 
     private void scheduleWatchdog() {
