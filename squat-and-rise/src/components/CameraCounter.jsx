@@ -82,13 +82,16 @@ function CameraCounter({
   const [formMessage, setFormMessage] = useState("");
   const [videoSize, setVideoSize] = useState(null);
   const [repsRemaining, setRepsRemaining] = useState(targetReps);
+  const [poseReady, setPoseReady] = useState(false);
 
   useEffect(() => {
     timerPausedRef.current = timerPaused;
   }, [timerPaused]);
 
   useEffect(() => {
-    if (!isAlarmWorkout || timerPaused || !inactivityBarRef.current) return undefined;
+    if (!isAlarmWorkout || !poseReady || timerPaused || !inactivityBarRef.current) {
+      return undefined;
+    }
 
     const progressBar = inactivityBarRef.current;
     gsap.killTweensOf(progressBar);
@@ -109,6 +112,7 @@ function CameraCounter({
   }, [
     isAlarmWorkout,
     onInactivityTimeout,
+    poseReady,
     repsRemaining,
     timerPaused,
     timerResetKey,
@@ -370,6 +374,7 @@ function CameraCounter({
         }
 
         detector = loadedDetector;
+        setPoseReady(true);
         animationFrame = requestAnimationFrame(detectPose);
       } catch (error) {
         if (isActive) {
@@ -435,6 +440,12 @@ function CameraCounter({
         {formMessage && (
           <div className="camera-count-form-message" role="status">
             {formMessage}
+          </div>
+        )}
+        {!poseReady && !cameraError && !poseError && (
+          <div className="camera-count-loading" role="status" aria-live="polite">
+            <div className="camera-count-loading-spinner" aria-hidden="true" />
+            <span>Preparing camera and pose detection…</span>
           </div>
         )}
       </div>

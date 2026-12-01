@@ -83,3 +83,33 @@
   font-weight: 700;
   text-align: center;
 }
+
+.camera-count-loading {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: rgb(0 0 0 / 78%);
+  color: #ffffff;
+  font-size: 16px;
+  text-align: center;
+}
+
+.camera-count-loading-spinner {
+  width: 42px;
+  height: 42px;
+  border: 4px solid rgb(255 255 255 / 25%);
+  border-top-color: #1e90ff;
+  border-radius: 50%;
+  animation: camera-count-spin 0.8s linear infinite;
+}
+
+@keyframes camera-count-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

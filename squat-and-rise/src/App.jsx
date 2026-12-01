@@ -30,6 +30,7 @@ function App() {
   const alarmsRef = useRef(alarms);
   const activeAlarmRef = useRef(activeAlarm);
   const workoutAlarmRef = useRef(workoutAlarm);
+  const currentPageRef = useRef(currentPage);
   const storageReadyRef = useRef(storageReady);
   const scheduledIdsRef = useRef([]);
   const triggeredWebAlarmsRef = useRef(new Set());
@@ -39,6 +40,7 @@ function App() {
   alarmsRef.current = alarms;
   activeAlarmRef.current = activeAlarm;
   workoutAlarmRef.current = workoutAlarm;
+  currentPageRef.current = currentPage;
   storageReadyRef.current = storageReady;
 
   const startRinging = useCallback((alarm, notificationId = null) => {
@@ -177,6 +179,8 @@ function App() {
     }
     activeNotificationIdRef.current = null;
     activeAlarmRef.current = null;
+    workoutAlarmRef.current = alarm;
+    currentPageRef.current = "camera";
     setActiveAlarm(null);
     setWorkoutAlarm(alarm);
     setTimerResetKey((key) => key + 1);
@@ -198,6 +202,8 @@ function App() {
   }, []);
 
   const handleCameraComplete = useCallback(() => {
+    workoutAlarmRef.current = null;
+    currentPageRef.current = "home";
     setWorkoutAlarm(null);
     setCurrentPage("home");
   }, []);
@@ -328,7 +334,23 @@ function App() {
       .catch((error) => console.error("Alarm action listener could not start:", error));
 
     CapacitorApp.addListener("appStateChange", ({ isActive: isForeground }) => {
-      if (!isForeground || !storageReadyRef.current) return;
+      if (!isForeground) {
+        const alarm = workoutAlarmRef.current;
+        if (
+          Capacitor.getPlatform() === "android" &&
+          currentPageRef.current === "camera" &&
+          alarm &&
+          !activeAlarmRef.current
+        ) {
+          activeAlarmRef.current = alarm;
+          setActiveAlarm(alarm);
+          NativeAlarm.startRinging({ alarm }).catch((error) =>
+            console.error("Could not ring while the workout is in the background:", error),
+          );
+        }
+        return;
+      }
+      if (!storageReadyRef.current) return;
       const refreshSchedules = Capacitor.getPlatform() === "android"
         ? NativeAlarm.replaceAlarms({ alarms: alarmsRef.current })
         : scheduleNativeAlarms(alarmsRef.current, scheduledIdsRef.current);
@@ -437,7 +459,7 @@ function App() {
     <>
       {currentPage === "camera" ? (
         <CameraCounter
-          key={workoutAlarm?.id ?? "manual"}
+          key={`${workoutAlarm?.id ?? "manual"}:${timerResetKey}`}
           targetReps={Number(workoutAlarm?.reps) || 5}
           onComplete={handleCameraComplete}
           onInactivityTimeout={handleInactivityTimeout}
