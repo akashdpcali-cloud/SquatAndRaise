@@ -41,6 +41,29 @@ function getKneeAngles(pose) {
   return angles;
 }
 
+function getHipKneeDepth(pose) {
+  const keypoints = new Map(pose.keypoints.map((keypoint) => [keypoint.name, keypoint]));
+  const depths = [];
+
+  for (const side of ["left", "right"]) {
+    const hip = keypoints.get(`${side}_hip`);
+    const knee = keypoints.get(`${side}_knee`);
+
+    if (
+      hip &&
+      knee &&
+      (hip.score ?? 0) >= MIN_SQUAT_KEYPOINT_SCORE &&
+      (knee.score ?? 0) >= MIN_SQUAT_KEYPOINT_SCORE
+    ) {
+      // MoveNet image coordinates increase downward, so hip.y >= knee.y
+      // means the hip has reached knee level or lower.
+      depths.push(hip.y >= knee.y);
+    }
+  }
+
+  return depths;
+}
+
 function CameraCounter({ onComplete }) {
   const videoRef = useRef(null);
   const skeletonCanvasRef = useRef(null);
@@ -137,14 +160,15 @@ function CameraCounter({ onComplete }) {
       if (!pose || repsLeft === 0) return;
 
       const kneeAngles = getKneeAngles(pose);
-      if (kneeAngles.length === 0) {
+      const hipKneeDepths = getHipKneeDepth(pose);
+      if (kneeAngles.length === 0 || hipKneeDepths.length === 0) {
         bentFrames = 0;
         upFrames = 0;
         return;
       }
 
       const isStanding = kneeAngles.every((angle) => angle >= 160);
-      const isDeepSquat = kneeAngles.every((angle) => angle <= 90);
+      const isDeepSquat = hipKneeDepths.every(Boolean);
       const isBending = kneeAngles.some((angle) => angle < 150);
 
       if (isStanding) {
