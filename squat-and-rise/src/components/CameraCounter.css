@@ -1,0 +1,56 @@
+.camera-count {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: #000000;
+}
+
+.camera-count-reverse-count-progress-bar {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 10px;
+  background-color: #1e90ff;
+}
+
+.camera-count-reps-display {
+  position: absolute;
+  z-index: 2;
+  top: max(24px, env(safe-area-inset-top));
+  right: max(20px, env(safe-area-inset-right));
+  color: #1e90ff;
+  font-size: clamp(40px, 8vh, 64px);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.camera-count-display-canvas {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background-color: #000000;
+}
+
+.camera-count-video {
+  display: block;
+  object-fit: contain;
+  transform: scaleX(-1);
+}
+
+.camera-count-error {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  color: #ffffff;
+  font-size: 16px;
+  text-align: center;
+  text-shadow: 0 1px 4px #000000;
+}

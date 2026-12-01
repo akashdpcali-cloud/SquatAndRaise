@@ -1,8 +1,15 @@
+// function App() {
+//   return <CameraCounter />;
+// }
+
+// export default App;
+
 import { useState, useEffect } from "react";
 import { Preferences } from "@capacitor/preferences";
 import Header from "./components/Header";
 import AlarmList from "./components/AlarmList";
 import CreateAlarm from "./components/CreateAlarm";
+import CameraCounter from "./components/CameraCounter";
 
 function App() {
   const [alarms, setAlarms] = useState([]);
@@ -111,7 +118,7 @@ function App() {
 
   return (
     <div className="app">
-      {currentPage === "home" ? (
+      {/* {currentPage === "home" ? (
         <>
           <Header onAdd={handleCreate} />
 
@@ -133,7 +140,8 @@ function App() {
           onSave={handleSave}
           onDelete={handleDelete}
         />
-      )}
+      )} */}
+      <CameraCounter />;
     </div>
   );
 }
