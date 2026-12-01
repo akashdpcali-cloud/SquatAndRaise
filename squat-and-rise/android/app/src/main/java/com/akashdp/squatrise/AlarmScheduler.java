@@ -110,14 +110,13 @@ final class AlarmScheduler {
         PendingIntent fireIntent = firePendingIntent(context, alarmId, PendingIntent.FLAG_UPDATE_CURRENT);
         if (fireIntent == null) return;
 
-        if (exactAllowed) {
-            PendingIntent showIntent = showPendingIntent(context, alarmId);
-            manager.setAlarmClock(new AlarmManager.AlarmClockInfo(triggerAt, showIntent), fireIntent);
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, fireIntent);
-        } else {
-            manager.set(AlarmManager.RTC_WAKEUP, triggerAt, fireIntent);
-        }
+        // An inexact alarm cannot reliably start the ringing foreground service
+        // after the activity has been dismissed, so only install the alarm when
+        // Android grants the exact-alarm capability.
+        if (!exactAllowed) return;
+
+        PendingIntent showIntent = showPendingIntent(context, alarmId);
+        manager.setAlarmClock(new AlarmManager.AlarmClockInfo(triggerAt, showIntent), fireIntent);
     }
 
     private static long nextTriggerAt(JSONObject alarm) {
