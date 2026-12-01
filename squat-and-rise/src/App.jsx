@@ -89,13 +89,15 @@ function App() {
     startupPermissionCheckRef.current = true;
     try {
       const hasAlarmPermissions = await requestAlarmPermissions();
-      if (Capacitor.getPlatform() === "android") {
-        await NativeAlarm.requestFullScreenIntentAccess();
-      }
+      const backgroundSetup = Capacitor.getPlatform() === "android"
+        ? await NativeAlarm.requestAlarmBackgroundAccess()
+        : null;
       setAlarmNotice(
-        hasAlarmPermissions
-          ? ""
-          : "Allow notifications and scheduled alarms in device settings so alarms can ring on time.",
+        !hasAlarmPermissions
+          ? "Allow notifications and scheduled alarms in device settings so alarms can ring on time."
+          : backgroundSetup?.isXiaomi
+            ? "Redmi setup: enable Background autostart for Squat & Rise and set Battery saver to No restrictions."
+            : "",
       );
     } catch (error) {
       console.error("Could not request alarm permissions:", error);
@@ -133,10 +135,15 @@ function App() {
       startupPermissionCheckRef.current = true;
       try {
         const hasAlarmPermissions = await requestAlarmPermissions();
+        const backgroundSetup = Capacitor.getPlatform() === "android"
+          ? await NativeAlarm.requestAlarmBackgroundAccess()
+          : null;
         setAlarmNotice(
-          hasAlarmPermissions
-            ? ""
-            : "Allow notifications and scheduled alarms in device settings so alarms can ring on time.",
+          !hasAlarmPermissions
+            ? "Allow notifications and scheduled alarms in device settings so alarms can ring on time."
+            : backgroundSetup?.isXiaomi
+              ? "Redmi setup: enable Background autostart for Squat & Rise and set Battery saver to No restrictions."
+              : "",
         );
       } catch (error) {
         console.error("Could not request alarm permissions:", error);
@@ -257,6 +264,15 @@ function App() {
     startupPermissionCheckRef.current = true;
     requestAlarmPermissions()
       .then((hasAlarmPermissions) => {
+        if (Capacitor.getPlatform() === "android") {
+          return NativeAlarm.requestAlarmBackgroundAccess().then((backgroundSetup) => {
+            if (backgroundSetup.isXiaomi) {
+              setAlarmNotice("Redmi setup: enable Background autostart for Squat & Rise and set Battery saver to No restrictions.");
+            } else if (!hasAlarmPermissions) {
+              setAlarmNotice("Allow notifications and scheduled alarms in device settings so alarms can ring on time.");
+            }
+          });
+        }
         if (!hasAlarmPermissions) {
           setAlarmNotice(
             "Allow notifications and scheduled alarms in device settings so alarms can ring on time.",

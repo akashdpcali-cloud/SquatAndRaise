@@ -6,6 +6,7 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import androidx.activity.result.ActivityResult;
 
 import org.json.JSONObject;
 import android.content.Intent;
@@ -13,6 +14,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 import android.app.NotificationManager;
+import android.os.PowerManager;
+import com.getcapacitor.annotation.ActivityCallback;
 
 @CapacitorPlugin(name = "NativeAlarm")
 public class NativeAlarmPlugin extends Plugin {
@@ -34,20 +37,48 @@ public class NativeAlarmPlugin extends Plugin {
     }
 
     @PluginMethod
-    public void requestFullScreenIntentAccess(PluginCall call) {
-        if (Build.VERSION.SDK_INT < 34) {
-            call.resolve();
-            return;
+    public void requestAlarmBackgroundAccess(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            NotificationManager manager = getContext().getSystemService(NotificationManager.class);
+            if (manager != null && !manager.canUseFullScreenIntent()) {
+                Intent settings = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                    Uri.parse("package:" + getContext().getPackageName()));
+                startActivityForResult(call, settings, "fullScreenAccessResult");
+                return;
+            }
         }
-        NotificationManager manager = getContext().getSystemService(NotificationManager.class);
-        if (manager == null || manager.canUseFullScreenIntent()) {
-            call.resolve();
-            return;
+        requestBatteryOptimizationExemption(call);
+    }
+
+    @ActivityCallback
+    private void fullScreenAccessResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        requestBatteryOptimizationExemption(call);
+    }
+
+    private void requestBatteryOptimizationExemption(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PowerManager powerManager = getContext().getSystemService(PowerManager.class);
+            if (powerManager != null && !powerManager.isIgnoringBatteryOptimizations(getContext().getPackageName())) {
+                Intent settings = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:" + getContext().getPackageName()));
+                startActivityForResult(call, settings, "batteryOptimizationResult");
+                return;
+            }
         }
-        Intent settings = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
-            Uri.parse("package:" + getContext().getPackageName()));
-        getActivity().startActivity(settings);
-        call.resolve();
+        resolveBackgroundAccess(call);
+    }
+
+    @ActivityCallback
+    private void batteryOptimizationResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        resolveBackgroundAccess(call);
+    }
+
+    private void resolveBackgroundAccess(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("isXiaomi", "Xiaomi".equalsIgnoreCase(Build.MANUFACTURER));
+        call.resolve(result);
     }
 
     @PluginMethod
