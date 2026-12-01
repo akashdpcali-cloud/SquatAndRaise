@@ -311,9 +311,14 @@ function App() {
 
     CapacitorApp.addListener("appStateChange", ({ isActive: isForeground }) => {
       if (!isForeground || !storageReadyRef.current) return;
-      scheduleNativeAlarms(alarmsRef.current, scheduledIdsRef.current)
-        .then((ids) => {
-          scheduledIdsRef.current = ids;
+      const refreshSchedules = Capacitor.getPlatform() === "android"
+        ? NativeAlarm.replaceAlarms({ alarms: alarmsRef.current })
+        : scheduleNativeAlarms(alarmsRef.current, scheduledIdsRef.current);
+      refreshSchedules
+        .then((result) => {
+          if (Capacitor.getPlatform() !== "android") {
+            scheduledIdsRef.current = result;
+          }
         })
         .catch((error) => console.error("Could not refresh alarms:", error));
     }).then((handle) => {
