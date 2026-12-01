@@ -1,0 +1,130 @@
+.squat-rise-alarm-list {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 24px;
+}
+
+/* Alarm Card */
+
+.squat-rise-alarm-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: #151515;
+  border: 1px solid #292929;
+  border-radius: 16px;
+  padding: 20px;
+  transition: border-color 0.2s ease;
+}
+
+/* Left Part */
+
+.squat-rise-alarm-card-left-part {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.squat-rise-alarm-card-title {
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.squat-rise-alarm-card-time {
+  color: #ffffff;
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -1px;
+}
+
+.squat-rise-alarm-card-squat {
+  color: #999999;
+  font-size: 13px;
+}
+
+/* Right Part */
+
+.squat-rise-alarm-card-right-part {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.squat-rise-alarm-card-toggle {
+  width: 48px;
+  height: 26px;
+  border: none;
+  border-radius: 30px;
+  background-color: #444444;
+  padding: 3px;
+  cursor: pointer;
+  transition: background-color 0.25s ease;
+}
+
+.squat-rise-alarm-card-toggle span {
+  display: block;
+  width: 20px;
+  height: 20px;
+  background-color: #ffffff;
+  border-radius: 50%;
+  transition: transform 0.25s ease;
+}
+
+.squat-rise-alarm-card-toggle.active {
+  background-color: #1e90ff;
+}
+
+.squat-rise-alarm-card-toggle.active span {
+  transform: translateX(22px);
+}
+
+.squat-rise-alarm-card-alarm-frequency {
+  color: #999999;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Desktop */
+
+@media (min-width: 768px) {
+  .squat-rise-alarm-list {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 30px 40px;
+    gap: 20px;
+  }
+
+  .squat-rise-alarm-card {
+    padding: 24px 28px;
+    border-radius: 18px;
+  }
+
+  .squat-rise-alarm-card-title {
+    font-size: 16px;
+  }
+
+  .squat-rise-alarm-card-time {
+    font-size: 38px;
+  }
+
+  .squat-rise-alarm-card-squat {
+    font-size: 14px;
+  }
+
+  .squat-rise-alarm-card-alarm-frequency {
+    font-size: 13px;
+  }
+}
+
+.squat-rise-alarm-card-toggle:focus-visible {
+  outline: 2px solid #1e90ff;
+  outline-offset: 4px;
+}
