@@ -20,6 +20,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.VibrationEffect;
+import android.os.VibrationAttributes;
 import android.os.Vibrator;
 import android.os.VibratorManager;
 
@@ -27,6 +28,10 @@ import androidx.core.app.NotificationCompat;
 
 import org.json.JSONException;
 import org.json.JSONObject;
+
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 public class AlarmRingingService extends Service {
     static final String ACTION_START = "com.akashdp.squatrise.ACTION_START_RINGING";
@@ -36,7 +41,7 @@ public class AlarmRingingService extends Service {
     static final String ACTION_SET_FOREGROUND = "com.akashdp.squatrise.ACTION_SET_FOREGROUND";
     static final String ACTION_COMPLETE_WORKOUT = "com.akashdp.squatrise.ACTION_COMPLETE_WORKOUT";
     static final String CHANNEL_ID = "squat-rise-workout-monitor-v2";
-    private static final String RING_CHANNEL_ID = "squat-rise-ringing-alarm-v2";
+    private static final String RING_CHANNEL_ID = "squat-rise-ringing-alarm-v3";
     private static final String PREFS = "squatRiseNativeAlarms";
     private static final String KEY_ACTIVE_ALARM = "activeAlarm";
     private static final String KEY_WORKOUT_ACTIVE = "workoutActive";
@@ -47,18 +52,6 @@ public class AlarmRingingService extends Service {
     private static final int NOTIFICATION_ID = 746201;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable vibrationPulse = new Runnable() {
-        @Override public void run() {
-            SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-            if (!prefs.getBoolean(KEY_IS_RINGING, false) || vibrator == null || !vibrator.hasVibrator()) return;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator.vibrate(VibrationEffect.createOneShot(650, VibrationEffect.DEFAULT_AMPLITUDE));
-            } else {
-                vibrator.vibrate(650);
-            }
-            handler.postDelayed(this, 1000);
-        }
-    };
     private final Runnable watchdog = new Runnable() {
         @Override public void run() {
             SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -77,7 +70,8 @@ public class AlarmRingingService extends Service {
     private PowerManager.WakeLock wakeLock;
     private AudioManager audioManager;
     private AudioFocusRequest audioFocusRequest;
-    private Vibrator vibrator;
+    private volatile Vibrator vibrator;
+    private volatile ScheduledExecutorService vibrationScheduler;
     private String activeAlarmId;
 
     @Override public void onCreate() {
@@ -194,8 +188,7 @@ public class AlarmRingingService extends Service {
             .setContentTitle(ringing ? title : "Workout in progress")
             .setContentText(ringing ? "Complete " + alarm.optInt("reps", 5) + " reps to dismiss" : "Return to Squat & Rise to continue")
             .setCategory(NotificationCompat.CATEGORY_ALARM).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setPriority(NotificationCompat.PRIORITY_MAX).setOngoing(true).setAutoCancel(false).setSilent(!ringing)
-            .setVibrate(ringing ? new long[]{0, 250, 750} : new long[]{0})
+            .setPriority(NotificationCompat.PRIORITY_MAX).setOngoing(true).setAutoCancel(false).setSilent(true)
             .setContentIntent(contentIntent).setFullScreenIntent(ringing ? contentIntent : null, ringing).build();
     }
 
@@ -211,11 +204,10 @@ public class AlarmRingingService extends Service {
         manager.createNotificationChannel(monitorChannel);
 
         NotificationChannel ringingChannel = new NotificationChannel(RING_CHANNEL_ID, "Squat & Rise alarm", NotificationManager.IMPORTANCE_HIGH);
-        ringingChannel.setDescription("Alarm alert with repeating vibration");
+        ringingChannel.setDescription("Alarm alert; the alarm service manages its vibration pulses");
         ringingChannel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         ringingChannel.setSound(null, null);
-        ringingChannel.enableVibration(true);
-        ringingChannel.setVibrationPattern(new long[]{0, 250, 750});
+        ringingChannel.enableVibration(false);
         manager.createNotificationChannel(ringingChannel);
     }
 
@@ -269,7 +261,7 @@ public class AlarmRingingService extends Service {
     }
 
     private void startAlarmVibration() {
-        handler.removeCallbacks(vibrationPulse);
+        stopAlarmVibration();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             VibratorManager manager = getSystemService(VibratorManager.class);
             vibrator = manager == null ? null : manager.getDefaultVibrator();
@@ -277,7 +269,38 @@ public class AlarmRingingService extends Service {
             vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
         }
         if (vibrator == null || !vibrator.hasVibrator()) return;
-        vibrationPulse.run();
+        vibrationScheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "SquatRiseAlarmVibration");
+            thread.setDaemon(true);
+            return thread;
+        });
+        vibrationScheduler.scheduleAtFixedRate(() -> {
+            if (!getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_IS_RINGING, false)) {
+                stopAlarmVibration();
+                return;
+            }
+            Vibrator activeVibrator = vibrator;
+            if (activeVibrator == null || !activeVibrator.hasVibrator()) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                activeVibrator.vibrate(
+                    VibrationEffect.createOneShot(900, VibrationEffect.DEFAULT_AMPLITUDE),
+                    VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM)
+                );
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                activeVibrator.vibrate(VibrationEffect.createOneShot(900, VibrationEffect.DEFAULT_AMPLITUDE));
+            } else {
+                activeVibrator.vibrate(900);
+            }
+        }, 0, 2, TimeUnit.SECONDS);
+    }
+
+    private synchronized void stopAlarmVibration() {
+        ScheduledExecutorService scheduler = vibrationScheduler;
+        vibrationScheduler = null;
+        if (scheduler != null) scheduler.shutdownNow();
+        Vibrator activeVibrator = vibrator;
+        vibrator = null;
+        if (activeVibrator != null) activeVibrator.cancel();
     }
 
     private void requestAlarmAudioFocus(AudioAttributes attributes) {
@@ -291,11 +314,7 @@ public class AlarmRingingService extends Service {
     }
 
     private void releasePlayback() {
-        handler.removeCallbacks(vibrationPulse);
-        if (vibrator != null) {
-            vibrator.cancel();
-            vibrator = null;
-        }
+        stopAlarmVibration();
         if (mediaPlayer != null) {
             try { if (mediaPlayer.isPlaying()) mediaPlayer.stop(); } catch (IllegalStateException ignored) {}
             mediaPlayer.release(); mediaPlayer = null;
