@@ -15,10 +15,14 @@ import android.os.Build;
 import android.provider.Settings;
 import android.app.NotificationManager;
 import android.os.PowerManager;
+import android.content.SharedPreferences;
 import com.getcapacitor.annotation.ActivityCallback;
 
 @CapacitorPlugin(name = "NativeAlarm")
 public class NativeAlarmPlugin extends Plugin {
+    private static final String PREFS = "squatRiseNativeAlarms";
+    private static final String KEY_BACKGROUND_ACCESS_CONFIGURED = "backgroundAccessConfigured";
+
     @PluginMethod
     public void replaceAlarms(PluginCall call) {
         JSArray alarms = call.getArray("alarms");
@@ -38,6 +42,10 @@ public class NativeAlarmPlugin extends Plugin {
 
     @PluginMethod
     public void requestAlarmBackgroundAccess(PluginCall call) {
+        if (isBackgroundAccessConfigured()) {
+            resolveBackgroundAccess(call, false);
+            return;
+        }
         if (Build.VERSION.SDK_INT >= 34) {
             NotificationManager manager = getContext().getSystemService(NotificationManager.class);
             if (manager != null && !manager.canUseFullScreenIntent()) {
@@ -84,19 +92,64 @@ public class NativeAlarmPlugin extends Plugin {
                 return;
             }
         }
-        resolveBackgroundAccess(call);
+        resolveBackgroundAccess(call, false);
     }
 
     @ActivityCallback
     private void xiaomiAutoStartResult(PluginCall call, ActivityResult result) {
         if (call == null) return;
-        resolveBackgroundAccess(call);
+        resolveBackgroundAccess(call, true);
     }
 
-    private void resolveBackgroundAccess(PluginCall call) {
+    private void resolveBackgroundAccess(PluginCall call, boolean returnedFromAutoStartSettings) {
+        boolean backgroundAccessGranted = hasSystemBackgroundAccess();
+        boolean isXiaomi = "Xiaomi".equalsIgnoreCase(Build.MANUFACTURER);
+        if (backgroundAccessGranted && !isXiaomi) {
+            getContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_BACKGROUND_ACCESS_CONFIGURED, true).apply();
+        }
         JSObject result = new JSObject();
-        result.put("isXiaomi", "Xiaomi".equalsIgnoreCase(Build.MANUFACTURER));
+        result.put("isXiaomi", isXiaomi);
+        result.put("backgroundAccessGranted", backgroundAccessGranted);
+        result.put("requiresAutoStartConfirmation", returnedFromAutoStartSettings && isXiaomi && backgroundAccessGranted && !isBackgroundAccessConfigured());
         call.resolve(result);
+    }
+
+    @PluginMethod
+    public void confirmXiaomiAutoStart(PluginCall call) {
+        boolean enabled = call.getBoolean("enabled", false);
+        boolean granted = enabled && hasSystemBackgroundAccess();
+        getContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_BACKGROUND_ACCESS_CONFIGURED, granted).apply();
+        JSObject result = new JSObject();
+        result.put("backgroundAccessGranted", granted);
+        call.resolve(result);
+    }
+
+    private boolean isBackgroundAccessConfigured() {
+        SharedPreferences preferences = getContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE);
+        if (!preferences.getBoolean(KEY_BACKGROUND_ACCESS_CONFIGURED, false)) return false;
+        // Recheck the permissions Android exposes. If the user revokes either,
+        // clear the saved state so setup can be requested again.
+        if (!hasSystemBackgroundAccess()) {
+            preferences.edit().putBoolean(KEY_BACKGROUND_ACCESS_CONFIGURED, false).apply();
+            return false;
+        }
+        return true;
+    }
+
+    private boolean hasSystemBackgroundAccess() {
+        boolean batteryAccess = true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PowerManager powerManager = getContext().getSystemService(PowerManager.class);
+            batteryAccess = powerManager != null && powerManager.isIgnoringBatteryOptimizations(getContext().getPackageName());
+        }
+        boolean fullScreenAccess = true;
+        if (Build.VERSION.SDK_INT >= 34) {
+            NotificationManager manager = getContext().getSystemService(NotificationManager.class);
+            fullScreenAccess = manager != null && manager.canUseFullScreenIntent();
+        }
+        return batteryAccess && fullScreenAccess;
     }
 
     @PluginMethod
