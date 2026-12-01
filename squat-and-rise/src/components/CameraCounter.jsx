@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import gsap from "gsap";
 import "./CameraCounter.css";
 
 const MIN_KEYPOINT_SCORE = 0.3;
@@ -64,14 +65,54 @@ function getHipKneeDepth(pose) {
   return depths;
 }
 
-function CameraCounter({ onComplete, targetReps = 5 }) {
+function CameraCounter({
+  onComplete,
+  onInactivityTimeout,
+  targetReps = 5,
+  isAlarmWorkout = false,
+  timerPaused = false,
+  timerResetKey = 0,
+}) {
   const videoRef = useRef(null);
   const skeletonCanvasRef = useRef(null);
+  const inactivityBarRef = useRef(null);
+  const timerPausedRef = useRef(timerPaused);
   const [cameraError, setCameraError] = useState("");
   const [poseError, setPoseError] = useState("");
   const [formMessage, setFormMessage] = useState("");
   const [videoSize, setVideoSize] = useState(null);
   const [repsRemaining, setRepsRemaining] = useState(targetReps);
+
+  useEffect(() => {
+    timerPausedRef.current = timerPaused;
+  }, [timerPaused]);
+
+  useEffect(() => {
+    if (!isAlarmWorkout || timerPaused || !inactivityBarRef.current) return undefined;
+
+    const progressBar = inactivityBarRef.current;
+    gsap.killTweensOf(progressBar);
+
+    const countdown = gsap.timeline({
+      onComplete: () => onInactivityTimeout?.(),
+    });
+    countdown
+      .set(progressBar, { scaleX: 1, backgroundColor: "#22c55e" })
+      .to(progressBar, { scaleX: 0, duration: 20, ease: "none" }, 0)
+      .to(progressBar, { backgroundColor: "#f59e0b", duration: 10, ease: "none" }, 0)
+      .to(progressBar, { backgroundColor: "#ef4444", duration: 10, ease: "none" }, 10);
+
+    return () => {
+      countdown.kill();
+      gsap.killTweensOf(progressBar);
+    };
+  }, [
+    isAlarmWorkout,
+    onInactivityTimeout,
+    repsRemaining,
+    timerPaused,
+    timerResetKey,
+  ]);
 
   useEffect(() => {
     let isActive = true;
@@ -157,6 +198,12 @@ function CameraCounter({ onComplete, targetReps = 5 }) {
     };
 
     const updateSquatCount = (pose) => {
+      if (timerPausedRef.current) {
+        squatPhase = "waiting-for-standing";
+        bentFrames = 0;
+        upFrames = 0;
+        return;
+      }
       if (!pose || repsLeft === 0) return;
 
       const kneeAngles = getKneeAngles(pose);
@@ -353,7 +400,11 @@ function CameraCounter({ onComplete, targetReps = 5 }) {
 
   return (
     <div className="camera-count">
-      <div className="camera-count-reverse-count-progress-bar"></div>
+      <div
+        ref={inactivityBarRef}
+        className="camera-count-reverse-count-progress-bar"
+        aria-hidden="true"
+      />
       <div className="camera-count-reps-display">{repsRemaining}</div>
       <div className="camera-count-display-canvas">
         <video

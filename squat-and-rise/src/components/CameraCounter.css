@@ -15,7 +15,10 @@
   left: 0;
   width: 100%;
   height: 10px;
-  background-color: #1e90ff;
+  transform: scaleX(1);
+  transform-origin: left center;
+  background-color: #22c55e;
+  will-change: transform, background-color;
 }
 
 .camera-count-reps-display {

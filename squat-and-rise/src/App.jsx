@@ -25,9 +25,11 @@ function App() {
   const [activeAlarm, setActiveAlarm] = useState(null);
   const [workoutAlarm, setWorkoutAlarm] = useState(null);
   const [alarmNotice, setAlarmNotice] = useState("");
+  const [timerResetKey, setTimerResetKey] = useState(0);
 
   const alarmsRef = useRef(alarms);
   const activeAlarmRef = useRef(activeAlarm);
+  const workoutAlarmRef = useRef(workoutAlarm);
   const storageReadyRef = useRef(storageReady);
   const scheduledIdsRef = useRef([]);
   const triggeredWebAlarmsRef = useRef(new Set());
@@ -36,6 +38,7 @@ function App() {
   const startupPermissionCheckRef = useRef(false);
   alarmsRef.current = alarms;
   activeAlarmRef.current = activeAlarm;
+  workoutAlarmRef.current = workoutAlarm;
   storageReadyRef.current = storageReady;
 
   const startRinging = useCallback((alarm, notificationId = null) => {
@@ -176,7 +179,22 @@ function App() {
     activeAlarmRef.current = null;
     setActiveAlarm(null);
     setWorkoutAlarm(alarm);
+    setTimerResetKey((key) => key + 1);
     setCurrentPage("camera");
+  }, []);
+
+  const handleInactivityTimeout = useCallback(() => {
+    const alarm = workoutAlarmRef.current;
+    if (!alarm || activeAlarmRef.current) return;
+
+    activeAlarmRef.current = alarm;
+    activeNotificationIdRef.current = null;
+    setActiveAlarm(alarm);
+    if (Capacitor.getPlatform() === "android") {
+      NativeAlarm.startRinging({ alarm }).catch((error) =>
+        console.error("Could not restart the native alarm:", error),
+      );
+    }
   }, []);
 
   const handleCameraComplete = useCallback(() => {
@@ -422,6 +440,10 @@ function App() {
           key={workoutAlarm?.id ?? "manual"}
           targetReps={Number(workoutAlarm?.reps) || 5}
           onComplete={handleCameraComplete}
+          onInactivityTimeout={handleInactivityTimeout}
+          isAlarmWorkout={Boolean(workoutAlarm)}
+          timerPaused={Boolean(activeAlarm)}
+          timerResetKey={timerResetKey}
         />
       ) : (
         <div className="app">

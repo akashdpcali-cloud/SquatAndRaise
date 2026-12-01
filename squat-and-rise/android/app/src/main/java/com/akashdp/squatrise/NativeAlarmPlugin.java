@@ -120,4 +120,23 @@ public class NativeAlarmPlugin extends Plugin {
         getContext().startService(intent);
         call.resolve();
     }
+
+    @PluginMethod
+    public void startRinging(PluginCall call) {
+        JSObject alarm = call.getObject("alarm");
+        if (alarm == null) {
+            call.reject("Alarm details are required");
+            return;
+        }
+
+        Intent intent = new Intent(getContext(), AlarmRingingService.class)
+            .setAction(AlarmRingingService.ACTION_START)
+            .putExtra(AlarmScheduler.EXTRA_ALARM_JSON, alarm.toString());
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getContext().startForegroundService(intent);
+        } else {
+            getContext().startService(intent);
+        }
+        call.resolve();
+    }
 }
