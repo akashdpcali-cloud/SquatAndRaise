@@ -78,7 +78,7 @@ function WheelColumn({ options, value, onChange }) {
     if (containerRef.current && index !== -1) {
       containerRef.current.scrollTop = index * itemHeight;
     }
-  }, []);
+  }, [options, value]);
 
   const handleScroll = () => {
     const container = containerRef.current;
