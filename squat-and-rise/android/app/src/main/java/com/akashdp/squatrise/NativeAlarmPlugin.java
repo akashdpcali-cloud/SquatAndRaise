@@ -16,12 +16,18 @@ import android.provider.Settings;
 import android.app.NotificationManager;
 import android.os.PowerManager;
 import android.content.SharedPreferences;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.Manifest;
+import android.app.AlarmManager;
+import androidx.core.app.NotificationManagerCompat;
 import com.getcapacitor.annotation.ActivityCallback;
 
 @CapacitorPlugin(name = "NativeAlarm")
 public class NativeAlarmPlugin extends Plugin {
     private static final String PREFS = "squatRiseNativeAlarms";
     private static final String KEY_BACKGROUND_ACCESS_CONFIGURED = "backgroundAccessConfigured";
+    private static final String KEY_XIAOMI_AUTOSTART_CONFIGURED = "xiaomiAutoStartConfigured";
 
     @PluginMethod
     public void replaceAlarms(PluginCall call) {
@@ -111,19 +117,115 @@ public class NativeAlarmPlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("isXiaomi", isXiaomi);
         result.put("backgroundAccessGranted", backgroundAccessGranted);
-        result.put("requiresAutoStartConfirmation", returnedFromAutoStartSettings && isXiaomi && backgroundAccessGranted && !isBackgroundAccessConfigured());
+        result.put("requiresAutoStartConfirmation", returnedFromAutoStartSettings && isXiaomi && backgroundAccessGranted &&
+            !getContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+                .getBoolean(KEY_XIAOMI_AUTOSTART_CONFIGURED, false));
         call.resolve(result);
     }
 
     @PluginMethod
     public void confirmXiaomiAutoStart(PluginCall call) {
         boolean enabled = call.getBoolean("enabled", false);
-        boolean granted = enabled && hasSystemBackgroundAccess();
-        getContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_BACKGROUND_ACCESS_CONFIGURED, granted).apply();
+        SharedPreferences preferences = getContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE);
+        boolean backgroundAccessGranted = enabled && hasSystemBackgroundAccess();
+        preferences.edit()
+            .putBoolean(KEY_XIAOMI_AUTOSTART_CONFIGURED, enabled)
+            .putBoolean(KEY_BACKGROUND_ACCESS_CONFIGURED, backgroundAccessGranted)
+            .apply();
         JSObject result = new JSObject();
-        result.put("backgroundAccessGranted", granted);
+        result.put("backgroundAccessGranted", backgroundAccessGranted);
         call.resolve(result);
+    }
+
+    @PluginMethod
+    public void getPermissionStatuses(PluginCall call) {
+        Context context = getContext();
+        boolean exactAlarmsAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            AlarmManager alarmManager = context.getSystemService(AlarmManager.class);
+            exactAlarmsAllowed = alarmManager != null && alarmManager.canScheduleExactAlarms();
+        }
+        boolean fullScreenAllowed = true;
+        if (Build.VERSION.SDK_INT >= 34) {
+            NotificationManager manager = context.getSystemService(NotificationManager.class);
+            fullScreenAllowed = manager != null && manager.canUseFullScreenIntent();
+        }
+        boolean batteryAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.M;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PowerManager power = context.getSystemService(PowerManager.class);
+            batteryAllowed = power != null && power.isIgnoringBatteryOptimizations(context.getPackageName());
+        }
+        boolean cameraAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+            context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+        SharedPreferences preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        JSObject result = new JSObject();
+        result.put("isAndroid", true);
+        result.put("isXiaomi", "Xiaomi".equalsIgnoreCase(Build.MANUFACTURER));
+        result.put("notifications", NotificationManagerCompat.from(context).areNotificationsEnabled());
+        result.put("exactAlarms", exactAlarmsAllowed);
+        result.put("fullScreen", fullScreenAllowed);
+        result.put("battery", batteryAllowed);
+        result.put("autostart", !"Xiaomi".equalsIgnoreCase(Build.MANUFACTURER) ||
+            preferences.getBoolean(KEY_XIAOMI_AUTOSTART_CONFIGURED, false));
+        result.put("camera", cameraAllowed);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void openPermissionSettings(PluginCall call) {
+        String permission = call.getString("permission", "app");
+        Context context = getContext();
+        Intent settings;
+        if ("exactAlarms".equals(permission) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            settings = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                Uri.parse("package:" + context.getPackageName()));
+        } else if ("fullScreen".equals(permission) && Build.VERSION.SDK_INT >= 34) {
+            settings = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                Uri.parse("package:" + context.getPackageName()));
+        } else if ("battery".equals(permission) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PowerManager power = context.getSystemService(PowerManager.class);
+            if (power != null && !power.isIgnoringBatteryOptimizations(context.getPackageName())) {
+                settings = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:" + context.getPackageName()));
+            } else {
+                settings = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+            }
+        } else if ("autostart".equals(permission) && "Xiaomi".equalsIgnoreCase(Build.MANUFACTURER)) {
+            settings = new Intent("miui.intent.action.OP_AUTO_START").addCategory(Intent.CATEGORY_DEFAULT);
+            if (settings.resolveActivity(context.getPackageManager()) != null) {
+                startActivityForResult(call, settings, "permissionAutoStartResult");
+                return;
+            }
+            settings = appDetailsSettings();
+        } else if ("notifications".equals(permission)) {
+            settings = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.getPackageName());
+        } else {
+            settings = appDetailsSettings();
+        }
+
+        if (settings.resolveActivity(context.getPackageManager()) == null) settings = appDetailsSettings();
+        try {
+            context.startActivity(settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            JSObject result = new JSObject();
+            result.put("opened", true);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("Could not open permission settings", error);
+        }
+    }
+
+    @ActivityCallback
+    private void permissionAutoStartResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        JSObject response = new JSObject();
+        response.put("returnedFromAutoStartSettings", true);
+        call.resolve(response);
+    }
+
+    private Intent appDetailsSettings() {
+        return new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:" + getContext().getPackageName()));
     }
 
     private boolean isBackgroundAccessConfigured() {
@@ -132,6 +234,11 @@ public class NativeAlarmPlugin extends Plugin {
         // Recheck the permissions Android exposes. If the user revokes either,
         // clear the saved state so setup can be requested again.
         if (!hasSystemBackgroundAccess()) {
+            preferences.edit().putBoolean(KEY_BACKGROUND_ACCESS_CONFIGURED, false).apply();
+            return false;
+        }
+        if ("Xiaomi".equalsIgnoreCase(Build.MANUFACTURER) &&
+            !preferences.getBoolean(KEY_XIAOMI_AUTOSTART_CONFIGURED, false)) {
             preferences.edit().putBoolean(KEY_BACKGROUND_ACCESS_CONFIGURED, false).apply();
             return false;
         }

@@ -9,3 +9,32 @@
   font-size: 14px;
   line-height: 1.4;
 }
+
+.app-permissions-button {
+  position: fixed;
+  z-index: 10;
+  right: max(22px, env(safe-area-inset-right));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  display: grid;
+  width: 54px;
+  height: 54px;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: 50%;
+  background: #1e90ff;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 45%);
+  color: #fff;
+  font-size: 22px;
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.app-permissions-button:hover {
+  transform: scale(1.06);
+  background: #187bdb;
+}
+
+.app-permissions-button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+}

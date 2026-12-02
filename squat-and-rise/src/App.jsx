@@ -3,6 +3,7 @@ import { App as CapacitorApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { Preferences } from "@capacitor/preferences";
+import { FaShieldAlt } from "react-icons/fa";
 import NativeAlarm from "./nativeAlarm";
 import "./App.css";
 import Header from "./components/Header";
@@ -10,6 +11,7 @@ import AlarmList from "./components/AlarmList";
 import AlarmRinging from "./components/AlarmRinging";
 import CreateAlarm from "./components/CreateAlarm";
 import CameraCounter from "./components/CameraCounter";
+import PermissionsPage from "./components/PermissionsPage";
 import {
   getAlarmTimeForDate,
   requestAlarmPermissions,
@@ -498,7 +500,9 @@ function App() {
         />
       ) : (
         <div className="app">
-          {currentPage === "home" ? (
+          {currentPage === "permissions" ? (
+            <PermissionsPage onBack={() => setCurrentPage("home")} />
+          ) : currentPage === "home" ? (
             <>
               <Header onAdd={handleCreate} />
               {alarmNotice && (
@@ -526,6 +530,17 @@ function App() {
             />
           )}
         </div>
+      )}
+
+      {!activeAlarm && currentPage === "home" && (
+        <button
+          className="app-permissions-button"
+          onClick={() => setCurrentPage("permissions")}
+          aria-label="Open app permissions"
+          title="App permissions"
+        >
+          <FaShieldAlt aria-hidden="true" />
+        </button>
       )}
 
       <audio ref={alarmAudioRef} src="/sunlight.mp3" loop preload="auto" />
