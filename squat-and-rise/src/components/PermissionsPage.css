@@ -69,7 +69,9 @@
   color: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.2s ease, background-color 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
 }
 
 .permission-card:hover {
@@ -83,7 +85,7 @@
   height: 42px;
   place-items: center;
   border-radius: 12px;
-  background: rgb(255 255 255 / 8%);
+
   color: #fff;
   font-size: 18px;
 }
@@ -116,12 +118,10 @@
 }
 
 .permission-card-status.allowed {
-  background: #fff;
-  color: #111;
+  color: #fff;
 }
 
 .permission-card-status.not-allowed {
-  background: rgb(255 91 91 / 14%);
   color: #ff7777;
 }
 
