@@ -48,7 +48,9 @@ public class AlarmRingingService extends Service {
     private static final String KEY_IS_RINGING = "isRinging";
     private static final String KEY_APP_FOREGROUND = "appForeground";
     private static final String KEY_LAST_HEARTBEAT = "lastWorkoutHeartbeat";
+    private static final String KEY_ORIGINAL_ALARM_VOLUME = "originalAlarmVolume";
     private static final long HEARTBEAT_TIMEOUT_MS = 8000;
+    private static final long VOLUME_GUARD_INTERVAL_MS = 250;
     private static final int NOTIFICATION_ID = 746201;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -63,6 +65,13 @@ public class AlarmRingingService extends Service {
                 setRinging(true);
             }
             handler.postDelayed(this, 2000);
+        }
+    };
+    private final Runnable volumeGuard = new Runnable() {
+        @Override public void run() {
+            if (!getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_IS_RINGING, false)) return;
+            forceFullAlarmVolume();
+            handler.postDelayed(this, VOLUME_GUARD_INTERVAL_MS);
         }
     };
 
@@ -239,6 +248,9 @@ public class AlarmRingingService extends Service {
 
     private void startAlarmPlayback() {
         releasePlayback();
+        forceFullAlarmVolume();
+        handler.removeCallbacks(volumeGuard);
+        handler.post(volumeGuard);
         startAlarmVibration();
         PowerManager power = getSystemService(PowerManager.class);
         if (power != null) {
@@ -313,7 +325,43 @@ public class AlarmRingingService extends Service {
         } else audioManager.requestAudioFocus(null, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN);
     }
 
+    private void forceFullAlarmVolume() {
+        if (audioManager == null) audioManager = getSystemService(AudioManager.class);
+        if (audioManager == null || audioManager.isVolumeFixed()) return;
+        SharedPreferences preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
+        try {
+            int stream = AudioManager.STREAM_ALARM;
+            if (!preferences.contains(KEY_ORIGINAL_ALARM_VOLUME)) {
+                preferences.edit().putInt(KEY_ORIGINAL_ALARM_VOLUME, audioManager.getStreamVolume(stream)).apply();
+            }
+            int maximumVolume = audioManager.getStreamMaxVolume(stream);
+            if (maximumVolume > 0 && audioManager.getStreamVolume(stream) < maximumVolume) {
+                audioManager.setStreamVolume(stream, maximumVolume, 0);
+            }
+        } catch (SecurityException | IllegalArgumentException error) {
+            android.util.Log.w("SquatRiseAlarm", "Could not set the alarm stream to full volume", error);
+        }
+    }
+
+    private void restoreAlarmVolume() {
+        SharedPreferences preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (!preferences.contains(KEY_ORIGINAL_ALARM_VOLUME)) return;
+        if (audioManager == null) audioManager = getSystemService(AudioManager.class);
+        if (audioManager == null) return;
+        int originalVolume = preferences.getInt(KEY_ORIGINAL_ALARM_VOLUME, -1);
+        try {
+            if (!audioManager.isVolumeFixed() && originalVolume >= 0) {
+                int maximumVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM);
+                audioManager.setStreamVolume(AudioManager.STREAM_ALARM, Math.min(originalVolume, maximumVolume), 0);
+            }
+            preferences.edit().remove(KEY_ORIGINAL_ALARM_VOLUME).apply();
+        } catch (SecurityException | IllegalArgumentException error) {
+            android.util.Log.w("SquatRiseAlarm", "Could not restore the previous alarm volume", error);
+        }
+    }
+
     private void releasePlayback() {
+        handler.removeCallbacks(volumeGuard);
         stopAlarmVibration();
         if (mediaPlayer != null) {
             try { if (mediaPlayer.isPlaying()) mediaPlayer.stop(); } catch (IllegalStateException ignored) {}
@@ -323,6 +371,7 @@ public class AlarmRingingService extends Service {
             audioManager.abandonAudioFocusRequest(audioFocusRequest); audioFocusRequest = null;
         } else if (audioManager != null) audioManager.abandonAudioFocus(null);
         if (wakeLock != null && wakeLock.isHeld()) { wakeLock.release(); wakeLock = null; }
+        restoreAlarmVolume();
     }
 
     @Override public void onTaskRemoved(Intent rootIntent) {
