@@ -6,6 +6,53 @@
   padding: 20px 24px;
 }
 
+.squat-rise-empty-alarms {
+  display: flex;
+  min-height: min(62vh, 520px);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 36px 24px;
+  text-align: center;
+}
+
+.squat-rise-empty-alarms-create {
+  display: grid;
+  width: 76px;
+  height: 76px;
+  place-items: center;
+  margin-bottom: 8px;
+  border: 1.5px solid rgb(255 255 255 / 88%);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 5%);
+  box-shadow: 0 0 32px rgb(255 255 255 / 8%), inset 0 0 18px rgb(255 255 255 / 4%);
+  color: #fff;
+  font-size: 27px;
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.squat-rise-empty-alarms-create:hover {
+  transform: scale(1.06);
+  background: rgb(255 255 255 / 12%);
+}
+
+.squat-rise-empty-alarms-create:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 5px;
+}
+
+.squat-rise-empty-alarms > strong {
+  color: #fff;
+  font-size: 17px;
+}
+
+.squat-rise-empty-alarms > span {
+  color: #999;
+  font-size: 13px;
+}
+
 /* Alarm Card */
 
 .squat-rise-alarm-card {

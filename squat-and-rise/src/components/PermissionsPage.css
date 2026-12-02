@@ -41,7 +41,7 @@
 .permissions-back:focus-visible,
 .permission-card:focus-visible,
 .permissions-retry:focus-visible {
-  outline: 2px solid #1e90ff;
+  outline: 2px solid #fff;
   outline-offset: 3px;
 }
 
@@ -73,7 +73,7 @@
 }
 
 .permission-card:hover {
-  border-color: #1e90ff;
+  border-color: #fff;
   background: #191919;
 }
 
@@ -83,8 +83,8 @@
   height: 42px;
   place-items: center;
   border-radius: 12px;
-  background: rgb(30 144 255 / 15%);
-  color: #1e90ff;
+  background: rgb(255 255 255 / 8%);
+  color: #fff;
   font-size: 18px;
 }
 
@@ -116,8 +116,8 @@
 }
 
 .permission-card-status.allowed {
-  background: rgb(47 187 116 / 14%);
-  color: #4ad18c;
+  background: #fff;
+  color: #111;
 }
 
 .permission-card-status.not-allowed {
@@ -138,8 +138,8 @@
   padding: 10px 16px;
   border: 0;
   border-radius: 10px;
-  background: #1e90ff;
-  color: #fff;
+  background: #fff;
+  color: #111;
   cursor: pointer;
 }
 

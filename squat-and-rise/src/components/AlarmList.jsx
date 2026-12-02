@@ -1,3 +1,4 @@
+import { FaPlus } from "react-icons/fa";
 import "./AlarmList.css";
 
 const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -28,7 +29,19 @@ function getFrequencyText(frequency) {
   return `${count} days`;
 }
 
-function AlarmList({ alarms, onEdit, onToggle }) {
+function AlarmList({ alarms, onEdit, onToggle, onAdd }) {
+  if (alarms.length === 0) {
+    return (
+      <div className="squat-rise-empty-alarms">
+        <button className="squat-rise-empty-alarms-create" onClick={onAdd} aria-label="Create alarm">
+          <FaPlus aria-hidden="true" />
+        </button>
+        <strong>No alarms yet</strong>
+        <span>Create an alarm to build your routine.</span>
+      </div>
+    );
+  }
+
   return (
     <div className="squat-rise-alarm-list">
       {alarms.map((alarm) => (

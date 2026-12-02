@@ -513,6 +513,7 @@ function App() {
               <main>
                 <AlarmList
                   alarms={alarms}
+                  onAdd={handleCreate}
                   onEdit={handleEdit}
                   onToggle={handleToggle}
                 />

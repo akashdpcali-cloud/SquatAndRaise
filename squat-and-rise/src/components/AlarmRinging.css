@@ -51,85 +51,121 @@
 }
 
 .alarm-ringing-slide-label {
-  margin-bottom: 14px;
-  font-size: 18px;
-  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 20px;
+}
+
+.alarm-ringing-slide-label > span {
+  color: #1e90ff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+}
+
+.alarm-ringing-slide-label strong {
+  color: #fff;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.alarm-ringing-slide-label small {
+  color: #929ba5;
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .alarm-ringing-slide-track {
   position: relative;
-  height: 64px;
+  height: 76px;
   overflow: hidden;
-  border: 1px solid #1e90ff;
-  border-radius: 32px;
-  background: #101820;
+  border: 1px solid rgb(30 144 255 / 40%);
+  border-radius: 40px;
+  background: linear-gradient(180deg, #171d24, #0d1116);
+  box-shadow: inset 0 2px 8px rgb(0 0 0 / 55%), 0 8px 28px rgb(0 0 0 / 28%);
 }
 
-.alarm-ringing-slide-track > span {
+.alarm-ringing-slide-fill {
   position: absolute;
-  z-index: 3;
-  top: 3px;
-  left: 15px;
-  width: 56px;
-  height: 56px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: #1e90ff;
-  font-size: 38px;
-  line-height: 1;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgb(30 144 255 / 24%), rgb(30 144 255 / 7%));
+  transition: width 0.12s linear;
   pointer-events: none;
 }
 
 .alarm-ringing-slide-track input {
   position: absolute;
-  z-index: 2;
+  z-index: 4;
   inset: 0;
   width: 100%;
   height: 100%;
   margin: 0;
   appearance: none;
   background: transparent;
+  opacity: 0.01;
   cursor: grab;
   touch-action: pan-y;
 }
 
 .alarm-ringing-slide-track input::-webkit-slider-runnable-track {
-  height: 64px;
+  height: 76px;
   background: transparent;
 }
 
 .alarm-ringing-slide-track input::-webkit-slider-thumb {
-  width: 56px;
-  height: 56px;
-  margin-top: 4px;
+  width: 60px;
+  height: 60px;
+  margin-top: 8px;
   appearance: none;
   border: 0;
   border-radius: 50%;
-  background: #1e90ff;
+  background: transparent;
 }
 
 .alarm-ringing-slide-track input::-moz-range-track {
-  height: 64px;
+  height: 76px;
   background: transparent;
 }
 
 .alarm-ringing-slide-track input::-moz-range-thumb {
-  width: 56px;
-  height: 56px;
+  width: 60px;
+  height: 60px;
   border: 0;
   border-radius: 50%;
-  background: #1e90ff;
+  background: transparent;
+}
+
+.alarm-ringing-slide-handle {
+  position: absolute;
+  z-index: 3;
+  top: 9px;
+  display: grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 70%);
+  border-radius: 50%;
+  background: linear-gradient(145deg, #53b2ff, #0874d1);
+  box-shadow: 0 5px 16px rgb(30 144 255 / 46%), inset 0 1px 2px rgb(255 255 255 / 45%);
+  color: #fff;
+  font-size: 20px;
+  pointer-events: none;
 }
 
 .alarm-ringing-slide-text {
   position: absolute;
+  z-index: 2;
   inset: 0;
   display: grid;
   place-items: center;
-  color: #dceeff;
-  font-size: 15px;
-  font-weight: 600;
+  padding: 0 70px;
+  color: #e8f4ff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.19em;
   pointer-events: none;
 }
 
